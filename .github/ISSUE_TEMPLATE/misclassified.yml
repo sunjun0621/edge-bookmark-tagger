@@ -1,5 +1,5 @@
 name: 分类判错了
-description: 某个网页被归到了错误的类别或文件夹
+description: 某个网页被归到了错误的标签或类别
 title: "[判错] "
 labels: classification
 body:
