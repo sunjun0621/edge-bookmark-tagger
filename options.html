@@ -68,15 +68,13 @@
   .cp-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
   .cp-row > span { flex: 1; font-size: 13px; }
 
-  /* 类别一览：按文件夹分组 + chip，点 chip 弹菜单（不再用每行一个原生下拉，那个又卡又难找） */
+  /* 标签池：所有标签平铺成一个共用池，按使用频率与名称排序；点 chip 弹菜单 */
   .cat-only { flex: 0 0 auto; margin: 0; align-items: center; gap: 5px; }
   .cat-only span { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .cat-groups { max-height: 320px; overflow-y: auto; margin-top: 8px; padding-right: 2px; }
-  .cat-groups:empty { display: none; }
-  .cat-group { margin: 0 0 12px; }
-  .cat-group-h { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
-  .cat-group-h b { color: var(--fg); font-weight: 600; }
-  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cat-count { font-size: 11.5px; color: var(--faint); margin: 10px 0 2px; }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 340px;
+               overflow-y: auto; margin-top: 6px; padding-right: 2px; }
+  .cat-chips:empty { display: none; }
   .cat-chip { padding: 3px 11px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 12px;
               background: var(--card); color: var(--fg); cursor: pointer; flex: 0 0 auto; }
   .cat-chip:hover { border-color: var(--accent); color: var(--accent); }
@@ -84,27 +82,24 @@
   .cat-chip.on { border-color: var(--accent); color: var(--accent); background: var(--bg);
                  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
   .cat-empty { padding: 18px; text-align: center; color: var(--faint); font-size: 12.5px; }
-  /* 空文件夹提示条：配置里有但没类别，正常分组里看不到，单独列出来给删除入口 */
-  .cat-empty-folder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-                      margin: 10px 0 2px; padding: 8px 10px; font-size: 12px;
-                      color: var(--muted); background: var(--bg);
-                      border: 1px dashed var(--line); border-radius: 8px; }
-  .cat-empty-folder > span { flex: 1 1 100%; }
-  .cat-empty-folder button { padding: 4px 10px; font-size: 12px; }
 
   /* 点击类别后弹出的操作浮层（挂在 body 上，不会被滚动区裁掉） */
   .cat-pop { position: fixed; z-index: 60; min-width: 208px; padding: 10px;
              background: var(--card); border: 1px solid var(--line); border-radius: 10px;
              box-shadow: 0 10px 28px rgba(0,0,0,.16); display: none; }
   .cat-pop.on { display: block; }
+  .cat-pop { width: 268px; }
   .cat-pop .p-name { font-size: 13px; font-weight: 600; }
   .cat-pop .p-sub { font-size: 11px; color: var(--faint); margin: 1px 0 8px; }
-  .cat-pop .p-h { font-size: 11px; color: var(--faint); margin: 0 0 4px; }
-  .cat-pop .p-folder { display: block; width: 100%; text-align: left; padding: 6px 8px; margin: 1px 0;
-                       font-size: 12.5px; background: transparent; border: 0; border-radius: 6px;
-                       color: var(--fg); cursor: pointer; }
-  .cat-pop .p-folder:hover { background: var(--bg); }
-  .cat-pop .p-folder.cur { color: var(--accent); font-weight: 600; background: var(--bg); }
+  .cat-pop .p-h { font-size: 11px; color: var(--faint); margin: 8px 0 4px;
+                  border-top: 1px solid var(--line); padding-top: 8px; }
+  .cat-pop .p-h:first-of-type { border-top: 0; padding-top: 0; margin-top: 2px; }
+  .cat-pop .p-fields { display: flex; flex-direction: column; gap: 5px; }
+  .cat-pop .p-fields input[type=text] { width: 100%; padding: 5px 8px; font-size: 12px; }
+  .cat-pop .p-actions { display: flex; gap: 6px; margin-top: 6px; }
+  .cat-pop .p-actions button { flex: 1; padding: 5px 8px; font-size: 12px; }
+  .cat-pop .p-err { font-size: 11px; color: var(--danger); margin-top: 4px; min-height: 1em; }
+  .cat-pop .p-ok { font-size: 11px; color: var(--ok); margin-top: 4px; }
   .cat-pop .p-del { display: block; width: 100%; margin-top: 8px; padding: 6px 8px; font-size: 12.5px;
                     background: transparent; border: 1px solid var(--line); border-radius: 6px;
                     color: var(--danger); cursor: pointer; }
@@ -192,64 +187,64 @@
 </section>
 
 <section class="card">
-  <div class="card-h">文件夹<span class="hint-inline">书签按这里分类存放</span></div>
+  <div class="card-h">存放文件夹<span class="hint-inline">只是书签的实际存放目录，不参与分类</span></div>
   <div class="row">
     <input type="text" id="fdName" placeholder="音乐｜音频">
     <button class="primary" id="fdAdd">新建</button>
   </div>
   <div class="err" id="fdErr"></div>
   <div id="fdList"></div>
-  <div class="hint" style="margin-top:8px">改名只改文件夹本身；要把某个类别换文件夹，到下面「类别一览」里点类别改。</div>
+  <div class="hint" style="margin-top:8px">新收藏统一放进「其他｜归档」；这里只管理真实书签目录，标签与文件夹无关。</div>
 </section>
 
 <section class="card">
-  <div class="card-h">类别一览<span class="hint-inline">书签标题里【】中的名字</span></div>
+  <div class="card-h">标签池<span class="hint-inline">书签标题里【】中的名字，全局共用</span></div>
   <div class="rule-bar">
-    <input type="text" id="catSearch" placeholder="搜索类别名…" autocomplete="off">
+    <input type="text" id="catSearch" placeholder="搜索标签…" autocomplete="off">
     <label class="sw cat-only"><input type="checkbox" id="catOnlyMine"><span>只看自己加的</span></label>
   </div>
   <div class="row">
-    <input type="text" id="catName" placeholder="新类别名，如 音乐" autocomplete="off" maxlength="14">
-    <select id="catFolder"></select>
-    <button class="primary" id="catAdd">新增类别</button>
+    <input type="text" id="catName" placeholder="新标签名，如 音乐" autocomplete="off" maxlength="14">
+    <button class="primary" id="catAdd">新增标签</button>
   </div>
   <div class="err" id="catErr"></div>
-  <div class="cat-groups" id="catList"></div>
-  <div class="hint" style="margin-top:8px">点一下类别就能移动或删除；删除只影响以后的归类，已有书签不会动。</div>
-</section>
-
-<section class="card">
-  <div class="card-h">自动归类规则<span class="hint-inline">网址命中就用它，不看页面标题</span></div>
-  <div class="rule-bar">
-    <div class="rule-tabs">
-      <button type="button" id="tabDomain" class="on">按网址</button>
-      <button type="button" id="tabKeyword">按标题关键词</button>
-    </div>
-    <input type="text" id="ruleSearch" placeholder="搜索网址或名称…" autocomplete="off">
-  </div>
-  <div class="rule-bar">
-    <button class="ghost" id="ruleAdd">+ 新增规则</button>
-    <span class="rule-count" id="ruleCount"></span>
-  </div>
-  <div class="rule-form" id="ruleForm">
-    <input type="text" id="rfKey" placeholder="网址，如 example.com" autocomplete="off">
-    <input type="text" id="rfName" placeholder="名称" autocomplete="off">
-    <input type="text" id="rfKw" placeholder="关键词" autocomplete="off">
-    <select id="rfPrefix"></select>
-    <button class="primary" id="rfSave">保存</button>
-    <button class="ghost" id="rfCancel">取消</button>
-  </div>
-  <div class="err" id="ruleErr"></div>
-  <div class="rule-list" id="ruleList"></div>
-  <div class="hint" style="margin-top:8px">改了立即生效，不用重新加载扩展。删掉的内置规则可以点「恢复初始规则」找回。</div>
+  <div class="cat-count" id="catCount"></div>
+  <div class="cat-chips" id="catList"></div>
+  <div class="hint" style="margin-top:8px">标签共用、不分文件夹；点一下标签可以改名、加自动识别规则或删除。删除只影响以后的归类，已有书签不会动。</div>
 </section>
 
 <details id="adv">
-  <summary>更多设置<span class="s-sub">AI 自动识别 · 备份恢复 · 试算 · 检查</span></summary>
+  <summary>更多设置<span class="s-sub">自动归类规则 · AI 自动识别 · 备份恢复 · 试算 · 检查</span></summary>
+
+  <div class="block">
+    <div class="block-h">自动归类规则<span class="hint-inline" style="font-weight:400">AI 优先；规则只在 AI 失败时作备用</span></div>
+    <div class="rule-bar">
+      <div class="rule-tabs">
+        <button type="button" id="tabDomain" class="on">按网址</button>
+        <button type="button" id="tabKeyword">按标题关键词</button>
+      </div>
+      <input type="text" id="ruleSearch" placeholder="搜索网址或名称…" autocomplete="off">
+    </div>
+    <div class="rule-bar">
+      <button class="ghost" id="ruleAdd">+ 新增规则</button>
+      <span class="rule-count" id="ruleCount"></span>
+    </div>
+    <div class="rule-form" id="ruleForm">
+      <input type="text" id="rfKey" placeholder="网址，如 example.com" autocomplete="off">
+      <input type="text" id="rfName" placeholder="名称" autocomplete="off">
+      <input type="text" id="rfKw" placeholder="关键词" autocomplete="off">
+      <select id="rfPrefix"></select>
+      <button class="primary" id="rfSave">保存</button>
+      <button class="ghost" id="rfCancel">取消</button>
+    </div>
+    <div class="err" id="ruleErr"></div>
+    <div class="rule-list" id="ruleList"></div>
+    <div class="hint" style="margin-top:8px">出厂不含预设规则；这里只放你自己加的备用规则，改了立即生效。也可以在上面标签池里点标签加规则。</div>
+  </div>
 
   <div class="block">
     <div class="block-h">AI 自动识别</div>
-    <div class="hint" style="margin:0 0 6px">网址和标题都匹配不到规则时，交给 AI 判断类别。不填就用不了，填了更好用。</div>
+    <div class="hint" style="margin:0 0 6px">每次收藏先问 AI 判断类别；AI 失败时才查上面你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
     <label class="sw"><input type="checkbox" id="useai"><span>开启（只发送页面标题和网址，不发送网页内容）</span></label>
     <div class="row"><span class="fld-l">服务地址</span><input type="text" id="aibase" placeholder="https://api.deepseek.com/v1"></div>
     <div class="row"><span class="fld-l">模型</span><input type="text" id="aimodel" list="aiModelList" placeholder="deepseek-chat" autocomplete="off"><datalist id="aiModelList"></datalist></div>
@@ -266,16 +261,16 @@
     <div class="row" style="flex-wrap:wrap">
       <button class="ghost" id="expBtn">导出规则文件</button>
       <button class="ghost" id="impBtn">从文件导入</button>
-      <button class="ghost" id="ruleReset">恢复初始规则</button>
+      <button class="ghost" id="ruleReset">恢复出厂设置</button>
       <input type="file" id="impFile" accept=".json,application/json" style="display:none">
     </div>
-    <div class="hint">导入只增加规则，不改你的文件夹和类别。「恢复初始规则」会清掉所有自己加的改动，回到扩展自带的那套。</div>
+    <div class="hint">导入只增加规则，不改你的标签和文件夹。「恢复出厂设置」会清掉你自己新增/修改的规则与标签改名，回到出厂状态（出厂不含预设规则）；已有书签和自建标签不受影响。</div>
     <div class="out" id="impOut" style="display:none"></div>
   </div>
 
   <div class="block">
     <div class="block-h">试算一下</div>
-    <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个类别、哪个文件夹。</div>
+    <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
     <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
     <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
     <div class="row"><button class="primary" id="test">试算</button></div>
@@ -295,8 +290,8 @@
   <div class="kb">
     <b>书签长什么样</b>：<span class="mono">【类别】名称｜用途</span>，中间只用一个「｜」。<br>
     <b>用途会去重</b>：如果用途和名称尾部重复就剪掉（福利学术导航+导航 → 福利学术｜导航）；剪完不足 3 字或夹在中间就省掉（腾讯会议+会议 → 腾讯会议）。<br>
-    <b>自动收藏</b>：按 Ctrl+D 后约 1 秒改好；浏览器那个收藏小框里显示的还是原标题，属正常，关掉即可。<br>
-    <b>认不出的网页</b>：先看网址有没有规则，再看标题关键词，都没有才交给 AI（需在「更多设置」里配好），最后才落「待整理」。想验证某个网址，用「更多设置 → 试算一下」。<br>
+    <b>自动收藏</b>：先问 AI 取名与分类（需在「更多设置」里配好），AI 失败才查你自己加的备用规则，最后落「待整理」。等 AI 时面板可能慢一两秒，属正常。<br>
+    <b>想验证某个网址</b>：用「更多设置 → 试算一下」，它会走真实判定流程。<br>
     <b>哪些页面有效</b>：只有普通网页（http / https）。edge://、chrome:// 这类浏览器内部页面不行。
   </div>
 </details>
