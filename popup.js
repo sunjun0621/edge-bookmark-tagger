@@ -18,58 +18,43 @@ async function currentTab() {
   return tab || {};
 }
 
-async function loadRecent() {
+// 类别与关键词的最近使用记录一起读写：原来两次 get + 两次 set，
+// 面板每次保存都多花两趟 storage 往返
+async function loadRecentBoth() {
   try {
-    const s = await chrome.storage.local.get(RECENT_KEY);
-    return (s[RECENT_KEY] || []).slice(0, RECENT_MAX);
-  } catch (e) { return []; }
+    const s = await chrome.storage.local.get([RECENT_KEY, RECENT_KW_KEY]);
+    return {
+      prefixes: (s[RECENT_KEY] || []).slice(0, RECENT_MAX),
+      keywords: (s[RECENT_KW_KEY] || []).slice(0, RECENT_MAX)
+    };
+  } catch (e) { return { prefixes: [], keywords: [] }; }
 }
 
-async function loadRecentKw() {
-  try {
-    const s = await chrome.storage.local.get(RECENT_KW_KEY);
-    return (s[RECENT_KW_KEY] || []).slice(0, RECENT_MAX);
-  } catch (e) { return []; }
+async function saveRecentBoth(prefix, kw) {
+  const old = await loadRecentBoth();
+  const patch = {};
+  if (prefix) {
+    const list = old.prefixes.filter(x => x !== prefix);
+    list.unshift(prefix);
+    patch[RECENT_KEY] = list.slice(0, RECENT_MAX);
+  }
+  if (kw) {
+    const list = old.keywords.filter(x => x !== kw);
+    list.unshift(kw);
+    patch[RECENT_KW_KEY] = list.slice(0, RECENT_MAX);
+  }
+  if (Object.keys(patch).length) {
+    try { await chrome.storage.local.set(patch); } catch (e) { console.warn(e); }
+  }
 }
 
-async function pushRecent(p) {
-  if (!p) return;
-  try {
-    const list = (await loadRecent()).filter(x => x !== p);
-    list.unshift(p);
-    await chrome.storage.local.set({ [RECENT_KEY]: list.slice(0, RECENT_MAX) });
-  } catch (e) { console.warn(e); }
-}
-
-async function pushRecentKw(k) {
-  if (!k) return;
-  try {
-    const list = (await loadRecentKw()).filter(x => x !== k);
-    list.unshift(k);
-    await chrome.storage.local.set({ [RECENT_KW_KEY]: list.slice(0, RECENT_MAX) });
-  } catch (e) { console.warn(e); }
-}
-
-// 用后台配置覆盖本地 FOLDERS（保持引用，rebuildPrefixMap 原地重填 PREFIX_FOLDER）
+// 标签全局共用：面板只负责标签/名称/用途，落点统一交给后台兜底文件夹。
+// FOLDERS/PREFIX_FOLDER 仍从后台刷新，只为得到完整的标签白名单。
 function applyFolders(list) {
   if (!Array.isArray(list) || !list.length) return;
   FOLDERS.length = 0;
   for (const g of list) FOLDERS.push({ name: g.name, prefixes: (g.prefixes || []).slice() });
   rebuildPrefixMap();
-}
-
-function defaultFolder() {
-  const hit = FOLDERS.find(f => f.name === CONST.FALLBACK_FOLDER);
-  if (hit) return hit.name;
-  return FOLDERS.length ? FOLDERS[0].name : '';
-}
-
-function mappedFolder(prefix) {
-  return PREFIX_FOLDER[prefix] || CUSTOM_PREFIX[prefix] || '';
-}
-
-function syncFolder() {
-  $('folder').value = mappedFolder($('prefix').value.trim()) || defaultFolder();
 }
 
 function refreshOut() {
@@ -93,19 +78,7 @@ function setNote(text, fixed) {
   note.dataset.mode = fixed ? 'fixed' : '';
 }
 
-function buildFolderSelect() {
-  const sel = $('folder');
-  sel.innerHTML = '';
-  for (const g of FOLDERS) {
-    const o = document.createElement('option');
-    o.value = g.name;
-    o.textContent = g.name;
-    sel.appendChild(o);
-  }
-}
-
-// 填充两个下拉：类别 + 用途（历史用过的）
-// 只列名字本身：所属文件夹在下方「放进文件夹」里已经有了，下拉里再重复一遍只会干扰
+// 填充两个下拉：标签 + 用途（历史用过的）。标签全局共用，不再按文件夹分组。
 // 最近使用过的排在前面，方便直接按 ↓ 选中
 let KW_OPTIONS = [];
 function buildPrefixList(groups, recentP, recentKw) {
@@ -114,8 +87,8 @@ function buildPrefixList(groups, recentP, recentKw) {
     if (!p || allPrefixes.includes(p)) return;
     allPrefixes.push(p);
   };
-  // 最近用过的先放，其余按文件夹顺序
-  for (const p of (recentP || [])) if (mappedFolder(p)) add(p);
+  // 最近用过的先放；其余收集全部标签（FOLDERS[].prefixes + 自定义）
+  for (const p of (recentP || [])) add(p);
   for (const g of groups) for (const p of g.prefixes) { if (p !== CONST.DUP_PREFIX) add(p); }
   for (const p of Object.keys(CUSTOM_PREFIX)) add(p);
 
@@ -144,44 +117,18 @@ async function noticeOnce() {
   } catch (e) { console.warn(e); }
 }
 
-// 配置里有、书签栏里没有的文件夹：给一次性创建按钮
-function checkMissing(folders, ids) {
-  const miss = (folders || []).map(f => f.name).filter(n => !(ids && ids[n]));
-  const box = $('fix');
-  const btn = $('fixBtn');
-  if (!miss.length) { box.style.display = 'none'; return; }
-  box.style.display = 'block';
-  btn.disabled = false;
-  btn.textContent = '创建缺失的文件夹（' + miss.length + '）';
-  btn.title = miss.join('、');
-  btn.onclick = async () => {
-    btn.disabled = true;
-    btn.textContent = '创建中…';
-    const r = await chrome.runtime.sendMessage({ type: 'folderEnsure' });
-    if (r && r.ok) {
-      box.style.display = 'none';
-      setNote('已创建：' + (r.created.join('、') || '无需创建'), true);
-    } else {
-      btn.disabled = false;
-      btn.textContent = '重试创建缺失文件夹';
-      setNote('创建失败：' + ((r && r.failed && r.failed.join('；')) || '未知错误'), true);
-    }
-  };
-}
-
 async function init() {
   // 三路并行：配置、当前标签页、历史记录互不依赖，串行等会让面板白白慢一截
-  const [f, tab, recentP, recentKw] = await Promise.all([
+  const [f, tab, recent] = await Promise.all([
     chrome.runtime.sendMessage({ type: 'folders' }),
     currentTab(),
-    loadRecent(),
-    loadRecentKw()
+    loadRecentBoth()
   ]);
+  const recentP = recent.prefixes;
+  const recentKw = recent.keywords;
   Object.assign(CUSTOM_PREFIX, (f && f.customs) || {});
   applyFolders(f && f.folders);
-  buildFolderSelect();
   buildPrefixList((f && f.folders) || FOLDERS, recentP, recentKw);
-  checkMissing(f && f.folders, f && f.ids);
 
   tabInfo = { url: tab.url || '', title: tab.title || '' };
 
@@ -200,7 +147,6 @@ async function init() {
     $('prefix').value = CONST.UNKNOWN_PREFIX;
     $('name').value = '扩展';
     $('kw').value = CONST.UNKNOWN_KW;
-    syncFolder();
     refreshOut();
     $('save').disabled = true;
     setNote('这个页面不能收藏（只有普通网页可以）', true);
@@ -208,17 +154,23 @@ async function init() {
 
   const [r] = await Promise.all([previewPromise, noticeOnce()]);
   if (r) {
-    $('prefix').value = r.prefix || '';
-    $('name').value = r.name || '';
-    $('kw').value = r.kw || '';
-    syncFolder();
+    // 面板打开后用户可能已经开始改字段；预览是异步回来的，别把他的输入覆盖掉
+    if (!userEdited) {
+      $('prefix').value = r.prefix || '';
+      $('name').value = r.name || '';
+      $('kw').value = r.kw || '';
+    }
     refreshOut();
   }
 }
 
-$('prefix').addEventListener('input', () => { syncFolder(); refreshOut(); });
-$('name').addEventListener('input', refreshOut);
-$('kw').addEventListener('input', refreshOut);
+// 用户一旦动过三个字段，后续异步返回的预览只更新提示，不再改字段值
+let userEdited = false;
+function markEdited() { userEdited = true; }
+
+$('prefix').addEventListener('input', () => { markEdited(); refreshOut(); });
+$('name').addEventListener('input', () => { markEdited(); refreshOut(); });
+$('kw').addEventListener('input', () => { markEdited(); refreshOut(); });
 $('opt').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('save').click(); });
 
@@ -244,14 +196,22 @@ function comboOpen(c, filterByInput) {
   const box = c.box();
   box.innerHTML = '';
   c.cur = -1;
+  const frag = document.createDocumentFragment();
   if (!list.length) {
     const d = document.createElement('div');
     d.className = 'none';
     d.textContent = q ? '没有匹配的，直接回车保存新值' : '还没有可选项';
-    box.appendChild(d);
+    frag.appendChild(d);
   } else {
-    // 列表可能很长（用途有 300 多项），限制渲染条数避免卡顿
-    for (const v of list.slice(0, 200)) {
+    // 长列表一次建好再挂载。旧版硬截 200 条，后面的候选项直接选不到；
+    // 现在全量渲染，顶部给个提示引导继续输入缩小范围。
+    if (list.length > 200) {
+      const tip = document.createElement('div');
+      tip.className = 'none';
+      tip.textContent = '共 ' + list.length + ' 项，继续输入可缩小范围';
+      frag.appendChild(tip);
+    }
+    for (const v of list) {
       const d = document.createElement('div');
       d.className = 'opt';
       d.textContent = v;
@@ -261,9 +221,10 @@ function comboOpen(c, filterByInput) {
         comboClose(c);
         c.el().dispatchEvent(new Event('input'));
       });
-      box.appendChild(d);
+      frag.appendChild(d);
     }
   }
+  box.appendChild(frag);
   box.classList.add('on');
   // 下方空间不够时翻到上方，免得浮层被弹出面板的边界裁掉
   const room = window.innerHeight - box.getBoundingClientRect().top;
@@ -283,9 +244,16 @@ function comboMove(c, step) {
 for (const key in COMBO) {
   const c = COMBO[key];
   const inp = c.el();
+  // 键入时防抖重建候选列表；blur 的延时关闭可能和防抖撞车，回调里确认输入项仍有焦点
+  let inputTimer = 0;
   inp.addEventListener('focus', () => comboOpen(c, false));
-  inp.addEventListener('input', () => comboOpen(c, true));
-  inp.addEventListener('blur', () => setTimeout(() => comboClose(c), 120));
+  inp.addEventListener('input', () => {
+    clearTimeout(inputTimer);
+    inputTimer = setTimeout(() => {
+      if (document.activeElement === inp) comboOpen(c, true);
+    }, 80);
+  });
+  inp.addEventListener('blur', () => { clearTimeout(inputTimer); setTimeout(() => comboClose(c), 120); });
   inp.addEventListener('keydown', e => {
     const on = c.box().classList.contains('on');
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!on) comboOpen(c, false); else comboMove(c, 1); return; }
@@ -303,7 +271,7 @@ for (const key in COMBO) {
   });
 }
 
-// AI 填入：跳过规则，直接让 AI 推荐前缀 / 名称 / 关键词 / 文件夹，一次填满可改
+// AI 填入：跳过规则，直接让 AI 推荐标签 / 名称 / 关键词，一次填满可改
 $('aiFill').addEventListener('click', async () => {
   const btn = $('aiFill');
   if (!/^https?:/i.test(tabInfo.url)) { setNote('这个页面不能收藏（只有普通网页可以）', true); return; }
@@ -323,12 +291,10 @@ $('aiFill').addEventListener('click', async () => {
     setNote('AI 没填成功：' + ((r && r.err) || '未知原因'), true);
     return;
   }
+  markEdited();
   $('prefix').value = r.prefix || '';
   $('name').value = r.name || '';
   $('kw').value = r.kw || '';
-  // 文件夹：AI 建议优先，其次按前缀映射，最后保持当前选择
-  if (r.folder) $('folder').value = r.folder;
-  else syncFolder();
   refreshOut();
   setNote('AI 已填好，可以再改');
 });
@@ -338,15 +304,13 @@ $('save').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = '保存中…';
   const prefix = $('prefix').value.trim();
-  const folder = $('folder').value;
   const res = await chrome.runtime.sendMessage({
     type: 'apply',
     url: tabInfo.url,
     title: tabInfo.title,
     prefix,
     name: $('name').value.trim() || CONST.UNNAMED,
-    kw: $('kw').value.trim() || CONST.KW_DEFAULT,
-    folder
+    kw: $('kw').value.trim() || CONST.KW_DEFAULT
   });
   if (!res || !res.ok) {
     btn.disabled = false;
@@ -354,12 +318,11 @@ $('save').addEventListener('click', async () => {
     setNote((res && res.msg) || '保存失败，请重试', true);
     return;
   }
-  if (res.custom) CUSTOM_PREFIX[prefix] = folder;
-  await pushRecent(prefix);
-  await pushRecentKw($('kw').value.trim());
+  if (res.custom) CUSTOM_PREFIX[prefix] = CONST.FALLBACK_FOLDER;
+  await saveRecentBoth(prefix, $('kw').value.trim());
   btn.textContent = '已保存';
   $('out').textContent = res.title;
-  setNote('已存进「' + (res.folder || '未移动') + '」' + (res.custom ? '，新类别已记住' : ''), true);
+  setNote('已存进「' + (res.folder || '未移动') + '」' + (res.custom ? '，新标签已记住' : ''), true);
   setTimeout(() => window.close(), 900);
 });
 
