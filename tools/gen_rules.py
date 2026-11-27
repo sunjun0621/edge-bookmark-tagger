@@ -24,11 +24,15 @@ PINNED = {
 }
 
 dom = {k: v for k, v in dom.items() if k not in GENERIC and k not in PINNED}
+# 出厂零预设规则：分类全交给 AI，规则只作为 AI 失败时的用户自建备用。
+# 即使有人误填 domain_rules.json，也不生成内置域名规则。
+dom = {}
 
 HEAD = '''// 规则库（由 gen_rules.py 生成，勿手改；改规则请改脚本或直接编辑本文件的常量）
-// 1) DOMAIN_RULES 域名 → [前缀, 名称, 关键词]
-// 2) KEYWORD_RULES 关键词 → 前缀（域名未命中时用）
-// 3) DEFAULT_FOLDERS 默认四个一级文件夹与前缀归属（出厂值，用户可增删）
+// 出厂不含预设规则：分类优先由 AI 判断，规则只在 AI 失败时作备用（用户自建）。
+// 1) DOMAIN_RULES 域名 → [前缀, 名称, 关键词]（出厂为空）
+// 2) KEYWORD_RULES 关键词 → 前缀（出厂为空）
+// 3) DEFAULT_FOLDERS 默认四个一级文件夹与标签归属（出厂值，用户可增删）
 // 4) FOLDERS 运行时副本：启动时被 chrome.storage.local.folders 覆盖
 // 改完在 edge://extensions 点"重新加载"生效。
 
@@ -118,6 +122,21 @@ function validateFolderName(raw, taken) {
   return { ok: true, name: norm };
 }
 
+// 校验标签名（书签标题【】里的名字）。与文件夹名规范不同：标签禁含分隔符、
+// 且不能有 NUL——keywordRemove 的 key 用 NUL 分隔正则与标签名。
+// taken：已占用的标签名数组（改名时请先排除自身）
+function validatePrefixName(raw, taken) {
+  var name = String(raw || '').trim();
+  if (!name) return { ok: false, msg: '标签名不能为空' };
+  if (name.length > 14) return { ok: false, msg: '标签名最多 14 个字' };
+  if (/[丨｜【】]/.test(name)) return { ok: false, msg: '标签名不能含「丨」「｜」「【」「】」' };
+  if (name.indexOf(String.fromCharCode(0)) >= 0 || /[\\r\\n]/.test(name)) {
+    return { ok: false, msg: '标签名不能含换行或特殊空白字符' };
+  }
+  if (taken && taken.indexOf(name) >= 0) return { ok: false, msg: '「' + name + '」已经是标签了' };
+  return { ok: true, name: name };
+}
+
 // 自定义前缀 → 文件夹（用户在 popup/设置里自己加，存 chrome.storage）
 var CUSTOM_PREFIX = {};
 
@@ -146,26 +165,9 @@ function isFormatted(title) {
   return !!(PREFIX_FOLDER[p] || CUSTOM_PREFIX[p]);
 }
 
-// 顺序敏感：先命中先用，越具体的判断放越前
-var KEYWORD_RULES = [
-  { re: /api|中转|relay|openai|claude|gpt|llm|模型接口/i, prefix: 'API', kw: '接口' },
-  { re: /poe|暗黑|魔兽|wow|steam|游戏|game/i, prefix: '游戏', kw: '攻略' },
-  { re: /root|magisk|kernelsu|xposed|apk|android|安卓/i, prefix: 'Android', kw: 'APP' },
-  { re: /域名|nameserver/i, prefix: '域名', kw: '解析' },
-  { re: /vps|服务器|主机|hosting|机房/i, prefix: '服务器', kw: 'VPS' },
-  { re: /github|gitlab|gitee/i, prefix: 'GitHub', kw: '代码' },
-  { re: /影视|电影|电视剧|在线观看|vod/i, prefix: '影视', kw: '在线看' },
-  { re: /壁纸|wallpaper/i, prefix: '壁纸', kw: '图片' },
-  { re: /漫画|动漫|anime/i, prefix: '动漫', kw: '在线看' },
-  { re: /音乐|music|无损/i, prefix: '音乐', kw: '收听' },
-  { re: /小说|书源|阅读|legado/i, prefix: '阅读', kw: '书源' },
-  { re: /会议|meeting/i, prefix: '办公', kw: '会议' },
-  { re: /文档|office|wps|excel|word|pdf/i, prefix: '办公', kw: '文档' },
-  { re: /考研|mooc|课程|学习|考试|题库/i, prefix: '学习', kw: '课程' },
-  { re: /软件下载|绿色版|汉化/i, prefix: '软件', kw: '下载' },
-  { re: /系统|winos|重装|iso|装机/i, prefix: '系统', kw: '镜像' },
-  { re: /工具|tool|convert|转换/i, prefix: '工具', kw: '在线工具' }
-];
+// 出厂无关键词规则：分类优先交给 AI，规则只在 AI 失败时作备用（用户自建）。
+// 顺序敏感：先命中先用；用户自建规则由 applyRulesPatch 追加到这个数组之后。
+var KEYWORD_RULES = [];
 
 var NOISE = /(官网|官方网站|首页|官方站|最新版|免费在线|在线观看|欢迎您|欢迎光临)/g;
 var SUFFIX = /(壁纸|游戏|影视|下载站|导航|论坛|中心|平台|网|站)$/;
@@ -222,4 +224,4 @@ RULES_META.builtinKeywords = KEYWORD_RULES.map(function (r) { return r.re.source
 ''' % json.dumps(dom, ensure_ascii=False, separators=(',', ':'))
 
 open(OUT, 'w', encoding='utf-8').write(HEAD)
-print('写入', OUT, len(HEAD), 'bytes /', len(dom), '个域名')
+print('写入', OUT, len(HEAD), 'bytes /', len(dom), '个域名（出厂零预设规则，分类走 AI）')
