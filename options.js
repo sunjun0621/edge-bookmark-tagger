@@ -20,8 +20,12 @@ function flashSaved() {
   setTimeout(() => s.classList.remove('on'), 1500);
 }
 
+// 与后台 router.js 的 CFG_KEYS 同集合：这里只读表单真正用到的键，
+// 不把几十 KB 的规则补丁一起拖出来（两个上下文不共享变量）
+const CFG_KEYS = ['enabled', 'dedupe', 'useai', 'aibase', 'aimodel', 'apikey', 'unknown'];
+
 async function load() {
-  const c = await chrome.storage.local.get(null);
+  const c = await chrome.storage.local.get(CFG_KEYS);
   $('enabled').checked = c.enabled !== false;
   $('dedupe').checked = c.dedupe !== false;
   $('useai').checked = c.useai !== false;
@@ -47,9 +51,8 @@ $('save').addEventListener('click', async () => {
 // ── 规则自测 ──────────────────────────────
 $('test').addEventListener('click', async () => {
   const r = await chrome.runtime.sendMessage({ type: 'preview', url: $('tUrl').value.trim(), title: $('tTitle').value.trim() });
-  const pix = r.prefix;
-  const to = PREFIX_FOLDER[pix] || CUSTOM_PREFIX[pix] || '';
-  showOut('testOut', `${r.title}\n判断依据：${r.source}\n放进：${to || '（没找到对应文件夹）'}`);
+  // 标签全局共用、落点统一「其他｜归档」，试算只显示判定结果与标签
+  showOut('testOut', `${r.title}\n判断依据：${r.source}\n标签：${r.prefix || '（无）'}`);
 });
 
 // ── 维护：查看文件夹 ID ────────────────────
@@ -98,9 +101,8 @@ $('impFile').addEventListener('change', async () => {
   $('impFile').value = '';
 });
 
-// ── 类别一览（查询 / 新增 / 删除 / 换文件夹）─────────
-// 按文件夹分组、类别显示成 chip；点 chip 弹操作浮层。
-// 旧版每行挂一个原生 select，五十多个类别就是五十多个重量级控件，搜索一敲全销毁重建——又卡又难找。
+// ── 标签池（查询 / 新增 / 删除）─────────
+// 标签全局共用，不按文件夹分组；按使用频率与名称排序，点 chip 弹删除菜单。
 let CATS = [];
 
 async function loadCats() {
@@ -117,67 +119,38 @@ function renderCats() {
   if (onlyMine) items = items.filter(x => !x.builtin);
   if (q) items = items.filter(x => x.name.toLowerCase().includes(q));
 
+  $('catCount').textContent = q
+    ? '匹配 ' + items.length + ' / ' + CATS.length + ' 个标签'
+    : '共 ' + items.length + ' 个标签';
+
+  // 重建前记住滚动位置：增改一个标签后不该把列表弹回顶部（搜索时回到顶部反而合理）
+  const scrollTop = box.scrollTop;
   box.innerHTML = '';
   const frag = document.createDocumentFragment();
 
-  // 按文件夹分组，组序跟随文件夹配置；自己的类别在组内排前面
-  const byFolder = {};
-  for (const x of items) (byFolder[x.folder] = byFolder[x.folder] || []).push(x);
-  const order = FOLDER_LIST.map(f => f.name);
-  const groups = order.filter(n => byFolder[n]).map(n => [n, byFolder[n]]);
-  for (const n in byFolder) if (order.indexOf(n) < 0) groups.push([n, byFolder[n]]);
-
-  if (!groups.length) {
+  if (!items.length) {
     const d = el('div', 'cat-empty',
-      q ? '没有匹配的类别' : (onlyMine ? '你还没有自己加过类别' : '还没有类别'));
+      q ? '没有匹配的标签' : (onlyMine ? '你还没有自己加过标签' : '还没有标签'));
     frag.appendChild(d);
     box.appendChild(frag);
+    if (!q) box.scrollTop = scrollTop;
     return;
   }
 
-  // 空文件夹提示：配置里有、但一个类别都没有的文件夹不会出现在上面的分组里，
-  // 容易让人以为"加的东西没了"。这里直接列出来并给个删除入口。
-  const emptyFolders = FOLDER_LIST.filter(f => !f.prefixes || !f.prefixes.length);
-  if (emptyFolders.length && !onlyMine && !q) {
-    const w = el('div', 'cat-empty-folder');
-    w.appendChild(el('span', null, '这些文件夹还没有类别：' + emptyFolders.map(f => f.name).join('、')));
-    for (const f of emptyFolders) {
-      const b = el('button', 'ghost', '删掉「' + f.name + '」');
-      b.type = 'button';
-      b.addEventListener('click', async () => {
-        if (!confirm('把文件夹「' + f.name + '」从配置里移除？\n\n书签栏里的真实目录和里面已有的书签都不会删。')) return;
-        const r = await chrome.runtime.sendMessage({ type: 'folderDel', name: f.name });
-        if (!r || !r.ok) { $('catErr').textContent = (r && r.msg) || '删除失败'; return; }
-        $('catErr').className = 'err ok';
-        $('catErr').textContent = '已移除文件夹「' + f.name + '」';
-        await loadFolders();
-        await loadCats();
-      });
-      w.appendChild(b);
-    }
-    frag.appendChild(w);
-  }
-
-  for (const [folder, arr] of groups) {
-    const g = el('div', 'cat-group');
-    const h = el('div', 'cat-group-h');
-    h.appendChild(el('b', null, folder));
-    h.appendChild(el('span', null, '　' + arr.length + ' 个'));
-    const chips = el('div', 'cat-chips');
-    arr.sort((a, b) => (a.builtin === b.builtin) ? 0 : (a.builtin ? 1 : -1));
-    for (const x of arr) {
-      const chip = el('button', 'cat-chip' + (x.builtin ? '' : ' mine'), x.name);
-      chip.type = 'button';
-      chip.dataset.cat = x.name;
-      chip.title = '点击移动或删除';
-      chip.addEventListener('click', () => toggleCatPop(x, chip));
-      chips.appendChild(chip);
-    }
-    g.appendChild(h);
-    g.appendChild(chips);
-    frag.appendChild(g);
+  // 自己的在前 → 用得多的在前 → 同名按名称，稳定且好找
+  items = items.slice().sort((a, b) =>
+    (a.builtin === b.builtin) ? ((b.rules || 0) - (a.rules || 0) || a.name.localeCompare(b.name, 'zh'))
+                             : (a.builtin ? 1 : -1));
+  for (const x of items) {
+    const chip = el('button', 'cat-chip' + (x.builtin ? '' : ' mine'), x.name);
+    chip.type = 'button';
+    chip.dataset.cat = x.name;
+    chip.title = '点击删除这个标签';
+    chip.addEventListener('click', () => toggleCatPop(x, chip));
+    frag.appendChild(chip);
   }
   box.appendChild(frag);
+  if (!q) box.scrollTop = scrollTop;
 }
 
 // ── 类别操作浮层 ────────────────────────────
@@ -214,46 +187,95 @@ function toggleCatPop(x, anchor) {
   const pop = el('div', 'cat-pop');
   pop.id = 'catPop';
 
+  // 状态提示：成功/失败都写在这里，不让用户点完没反应
+  const hint = el('div', 'p-err');
+  const say = (text, ok) => { hint.textContent = text; hint.className = ok ? 'p-ok' : 'p-err'; };
+
   pop.appendChild(el('div', 'p-name', x.name));
-  const sub = (x.builtin ? '自带类别' : '我加的类别') + (x.rules ? ' · ' + x.rules + ' 条规则在用' : ' · 暂无规则在用');
+  const sub = (x.builtin ? '自带标签' : '我加的标签') + (x.rules ? ' · ' + x.rules + ' 条规则在用' : ' · 暂无规则在用');
   pop.appendChild(el('div', 'p-sub', sub));
 
-  pop.appendChild(el('div', 'p-h', '移动到'));
-  for (const f of FOLDER_LIST) {
-    const b = el('button', 'p-folder' + (f.name === x.folder ? ' cur' : ''), f.name);
-    b.type = 'button';
-    if (f.name === x.folder) b.disabled = true;
-    b.addEventListener('click', async () => {
-      const r = await chrome.runtime.sendMessage({ type: 'catMove', name: x.name, folder: f.name });
-      closeCatPop();
-      if (!r || !r.ok) { $('catErr').textContent = (r && r.msg) || '移动失败'; return; }
-      $('catErr').className = 'err ok';
-      $('catErr').textContent = '「' + x.name + '」已移到「' + f.name + '」';
-      await loadCats();
-      await loadFolders();
-    });
-    pop.appendChild(b);
-  }
-
-  // 兜底类别（认不出的网页 / 重复链接）必须留着，收藏时才有着落
+  // 兜底标签（认不出的网页 / 重复链接）不能改名也不能删，收藏时才有着落
   const isFallback = x.name === CONST.UNKNOWN_PREFIX || x.name === CONST.DUP_PREFIX;
+  const refreshAll = () => Promise.all([loadFolders(), loadCats(), loadRules()]);
+
   if (!isFallback) {
-    const d = el('button', 'p-del', '删除这个类别');
+    // 1) 改名
+    pop.appendChild(el('div', 'p-h', '改名'));
+    const nameInp = el('input');
+    nameInp.type = 'text';
+    nameInp.value = x.name;
+    nameInp.maxLength = 14;
+    nameInp.placeholder = '新标签名';
+    const renameBtn = el('button', 'ghost', '确定改名');
+    renameBtn.type = 'button';
+    renameBtn.addEventListener('click', async () => {
+      const name = nameInp.value.trim();
+      say('');
+      if (!name || name === x.name) { say('请输入不同的名字', false); return; }
+      const r = await chrome.runtime.sendMessage({ type: 'catRename', old: x.name, name });
+      if (!r || !r.ok) { say((r && r.msg) || '改名失败', false); return; }
+      closeCatPop();
+      await refreshAll();
+    });
+    const row1 = el('div', 'p-fields');
+    row1.appendChild(nameInp);
+    pop.appendChild(row1);
+    const row1b = el('div', 'p-actions');
+    row1b.appendChild(renameBtn);
+    pop.appendChild(row1b);
+    nameInp.addEventListener('keydown', e => { if (e.key === 'Enter') renameBtn.click(); });
+
+    // 2) 加规则（关键词规则最少字段=匹配词，最适合内联极简）
+    pop.appendChild(el('div', 'p-h', '加一条自动识别规则'));
+    const ruleInp = el('input');
+    ruleInp.type = 'text';
+    ruleInp.placeholder = '标题里的词，如 影视|电影';
+    const kwInp = el('input');
+    kwInp.type = 'text';
+    kwInp.placeholder = '用途（可留空）';
+    kwInp.maxLength = CONST.KW_MAX;
+    const addBtn = el('button', 'ghost', '添加');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', async () => {
+      const re = ruleInp.value.trim();
+      say('');
+      if (!re) { say('请先填匹配词', false); return; }
+      const r = await chrome.runtime.sendMessage({
+        type: 'ruleKeywordSet', re, prefix: x.name, kw: kwInp.value.trim(), flags: 'i'
+      });
+      if (!r || !r.ok) { say((r && r.msg) || '添加失败', false); return; }
+      ruleInp.value = ''; kwInp.value = '';
+      say('已添加，收藏时会自动识别', true);
+      await loadCats();
+    });
+    const row2 = el('div', 'p-fields');
+    row2.appendChild(ruleInp);
+    row2.appendChild(kwInp);
+    pop.appendChild(row2);
+    const row3 = el('div', 'p-actions');
+    row3.appendChild(addBtn);
+    pop.appendChild(row3);
+    ruleInp.addEventListener('keydown', e => { if (e.key === 'Enter') addBtn.click(); });
+    kwInp.addEventListener('keydown', e => { if (e.key === 'Enter') addBtn.click(); });
+
+    pop.appendChild(hint);
+
+    // 3) 删除
+    const d = el('button', 'p-del', '删除这个标签');
     d.type = 'button';
     d.addEventListener('click', async () => {
       const tip = x.builtin && x.rules
         ? '\n\n它现在有 ' + x.rules + ' 条规则在用，删掉后这些规则也会一起停用（可在「自动归类规则」里看到）。'
         : '';
-      if (!confirm('删除类别「' + x.name + '」？' + tip + '\n\n已有书签不受影响。')) return;
+      if (!confirm('删除标签「' + x.name + '」？' + tip + '\n\n已有书签不受影响。')) return;
       const r = await chrome.runtime.sendMessage({ type: 'catDel', name: x.name });
       closeCatPop();
       if (!r || !r.ok) { $('catErr').textContent = (r && r.msg) || '删除失败'; return; }
       $('catErr').className = 'err ok';
       $('catErr').textContent = '已删除「' + x.name + '」' +
         (r.rules ? '，同时停用 ' + r.rules + ' 条规则' : '');
-      await loadCats();
-      await loadFolders();
-      await loadRules();
+      await Promise.all([loadCats(), loadRules()]);
     });
     pop.appendChild(d);
   }
@@ -276,8 +298,16 @@ document.addEventListener('mousedown', e => {
   closeCatPop();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && catPopFor) closeCatPop(); });
-document.getElementById('catList').addEventListener('scroll', () => { if (catPopFor) placeCatPop(); }, { passive: true });
-window.addEventListener('resize', () => { if (catPopFor) placeCatPop(); });
+
+// 设置页实际滚动的是 document（catList 自己没有独立滚动），只听 catList 会让浮层留在原地。
+// 捕获阶段监听能同时接住整页滚动和列表内部滚动；rAF 节流避免滚动时反复读 rect 抖动。
+let popRaf = 0;
+function placeCatPopSoon() {
+  if (!catPopFor || popRaf) return;
+  popRaf = requestAnimationFrame(() => { popRaf = 0; placeCatPop(); });
+}
+document.addEventListener('scroll', () => { if (catPopFor) placeCatPopSoon(); }, { passive: true, capture: true });
+window.addEventListener('resize', () => { if (catPopFor) placeCatPopSoon(); });
 
 // 搜索框防抖：类别与规则都有几百条，每敲一个键就全量重建 DOM 会卡
 function debounce(fn, wait) {
@@ -293,30 +323,18 @@ $('catAdd').addEventListener('click', async () => {
   err.className = 'err';
   err.textContent = '';
   const name = $('catName').value.trim();
-  const r = await chrome.runtime.sendMessage({ type: 'catAdd', name, folder: $('catFolder').value });
+  const r = await chrome.runtime.sendMessage({ type: 'catAdd', name });
   if (!r || !r.ok) { err.textContent = (r && r.msg) || '新增失败'; return; }
   $('catName').value = '';
   err.className = 'err ok';
-  err.textContent = '已新增「' + r.name + '」，放进「' + r.folder + '」';
+  err.textContent = r.restored ? '已恢复标签「' + r.name + '」' : '已新增标签「' + r.name + '」';
   await loadCats();
-  await loadFolders();
 });
 
 $('catName').addEventListener('keydown', e => { if (e.key === 'Enter') $('catAdd').click(); });
 
-function buildFolderSelects(keepCp, keepPb) {
-  for (const pair of [['catFolder', keepCp]]) {
-    const sel = $(pair[0]);
-    if (!sel) continue;
-    sel.innerHTML = '';
-    for (const g of FOLDER_LIST) {
-      const o = el('option', null, g.name);
-      o.value = g.name;
-      sel.appendChild(o);
-    }
-    if (pair[1] && FOLDER_LIST.some(g => g.name === pair[1])) sel.value = pair[1];
-  }
-}
+// 标签池不再有「放进文件夹」下拉，函数保留为空以兼容 loadFolders 的调用
+function buildFolderSelects() {}
 
 // ── 一级文件夹 ─────────────────────────────
 function renderFolders() {
@@ -329,7 +347,7 @@ function renderFolders() {
     inp.type = 'text';
     inp.value = g.name;
     inp.spellcheck = false;
-    const meta = el('span', 'fd-meta', g.prefixes.length + ' 个类别');
+    const meta = el('span', 'fd-meta', '存放目录');
     const save = el('button', 'ghost', '保存');
     save.type = 'button';
     const del = el('button', 'ghost', '删除');
@@ -372,9 +390,8 @@ async function loadFolders() {
     for (const g of r.folders) FOLDERS.push({ name: g.name, prefixes: (g.prefixes || []).slice() });
     rebuildPrefixMap();
   }
-  const cp = $('catFolder') ? $('catFolder').value : '';
   renderFolders();
-  buildFolderSelects(cp);
+  buildFolderSelects();
 }
 
 $('fdAdd').addEventListener('click', async () => {
@@ -434,6 +451,8 @@ function renderRules() {
         : (x.re + ' ' + x.kw + ' ' + x.prefix).toLowerCase().includes(q))
     : all;
 
+  // 同类别列表：增改一条规则后不要回到顶部（搜索时回到顶部是预期行为）
+  const scrollTop = list.scrollTop;
   list.innerHTML = '';
   const frag = document.createDocumentFragment();
   $('ruleCount').textContent = q ? '匹配 ' + items.length + ' / ' + all.length : '共 ' + all.length + ' 条';
@@ -461,6 +480,7 @@ function renderRules() {
     frag.appendChild(row);
   }
   list.appendChild(frag);
+  if (!q) list.scrollTop = scrollTop;
 }
 
 // 规则四百多条，键入时全量重建 DOM 会顿；防抖 120ms
@@ -558,7 +578,7 @@ $('rfName').addEventListener('keydown', e => { if (e.key === 'Enter') saveRule()
 $('rfKw').addEventListener('keydown', e => { if (e.key === 'Enter') saveRule(); });
 
 $('ruleReset').addEventListener('click', async () => {
-  if (!confirm('恢复初始规则？\n\n你自己新增、修改、删除的规则都会被清掉，回到扩展自带的那套；已有书签不受影响。')) return;
+  if (!confirm('恢复出厂设置？\n\n你自己新增/修改/删除的规则与标签改名都会被清掉，回到出厂状态（出厂不含预设规则，默认标签会恢复）。已有书签和自建标签不受影响。')) return;
   const r = await chrome.runtime.sendMessage({ type: 'rulesRestore' });
   showOut('impOut', (r && r.msg) || '已恢复初始规则');
   await loadRules();
