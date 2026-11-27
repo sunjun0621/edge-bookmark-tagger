@@ -1,4 +1,5 @@
-// classify.js —— 判定链（域名 → 关键词 → AI → 兜底）+ 规则导入导出
+// classify.js —— 判定链（AI → 规则 → 兜底）+ 规则导入导出
+// 出厂不含预设规则，分类优先交给 AI；AI 失败时才查用户自建规则，最后兜底。
 // 依赖 rules.js；cfg() 由 router.js 提供（调用时已加载）
 
 function kwFallback(prefix, matched) {
@@ -27,12 +28,7 @@ async function aiCall(title, url, c, awaitPerm, force) {
   if (!/^https?:\/\//i.test(base)) return { r: null, err: '接口地址要以 http:// 或 https:// 开头' };
 
   const prefixes = Object.keys(PREFIX_FOLDER).join('、');
-  const folders = FOLDERS.map(f => f.name).join('、');
-  // 已存在的一级文件夹清单：让模型只能选这些，避免编出不存在的目录
-  const folderHint = folders ? `\n可选文件夹（可留空）：${folders}` : '';
-  const extra = force
-    ? `\n另外给出 folder：从上面的可选文件夹里挑最合适的，实在不合适就留空字符串。`
-    : '';
+  // 标签全局共用：文件夹只作存放位置，AI 不再推荐 folder，只从标签池里选
   const body = {
     model: c.aimodel,
     temperature: force ? 0.4 : 0.2,
@@ -41,7 +37,7 @@ async function aiCall(title, url, c, awaitPerm, force) {
       { role: 'system', content: '你是浏览器书签归档器。只输出 JSON，无其他文字。' },
       {
         role: 'user',
-        content: `网页标题：${title}\n网址：${url}\n\n从下列 prefix 中选一个：${prefixes}${folderHint}\n输出 JSON：{"prefix":"...","name":"站点名，≤14字，不含丨｜和【】","kw":"用途关键词，≤8字，不含空格"${force ? ',"folder":"..."' : ''}}${extra}`
+        content: `网页标题：${title}\n网址：${url}\n\n从下列标签中选一个：${prefixes}\n输出 JSON：{"prefix":"...","name":"站点名，≤14字，不含丨｜和【】","kw":"用途关键词，≤8字，不含空格"}`
       }
     ]
   };
@@ -86,17 +82,11 @@ async function aiCall(title, url, c, awaitPerm, force) {
 
   const name = String(o.name || '').replace(/[【】丨｜]/g, '').slice(0, CONST.NAME_MAX) || cleanName(title);
   const kw = String(o.kw || '').replace(/[【】丨｜\s]/g, '').slice(0, CONST.KW_MAX) || CONST.KW_DEFAULT;
-  // 文件夹只认已存在的，模型编出来的直接丢掉
-  let folder = '';
-  if (force && o.folder) {
-    const want = String(o.folder).trim();
-    if (FOLDERS.some(f => f.name === want)) folder = want;
-  }
   const out = { prefix: o.prefix, name, kw, source: force ? 'AI 推荐' : 'AI 判断' };
-  if (folder) out.folder = folder;
   return { r: out, err: '' };
 }
 
+// 兼容旧调用保留；classify() 已不再经它——它吞掉 err，AI 优先下需要在失败时降级到规则
 async function aiClassify(title, url, c, awaitPerm) {
   const { r } = await aiCall(title, url, c, awaitPerm);
   return r;
@@ -104,14 +94,15 @@ async function aiClassify(title, url, c, awaitPerm) {
 
 async function classify(title, url, c) {
   c = c || (await cfg());
+  // AI 优先：awaitPerm=false 不弹权限框；只调一次，失败降级到本地规则，不会重复请求
+  try {
+    const { r } = await aiCall(title, url, c, false);
+    if (r) return r;
+  } catch (e) {
+    console.warn('AI 失败，降级到规则：', e);
+  }
   const r = ruleClassify(title, url);
   if (r) return r;
-  try {
-    const a = await aiClassify(title, url, c, false);
-    if (a) return a;
-  } catch (e) {
-    console.warn('AI 失败，走兜底：', e);
-  }
   if (c.unknown === 'keep') return { prefix: '', name: cleanName(title), kw: '', source: '未归类（保持原状）' };
   return { prefix: CONST.UNKNOWN_PREFIX, name: cleanName(title), kw: CONST.UNKNOWN_KW, source: '没认出来' };
 }
