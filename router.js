@@ -121,13 +121,13 @@ async function applyFromPanel(msg) {
     }
   }
 
-  // 自定义前缀：记住它归到哪个文件夹，下次自动套用
-  let folder = msg.folder || null;
-  if (msg.prefix && !PREFIX_FOLDER[msg.prefix] && folder) {
-    CUSTOM_PREFIX[msg.prefix] = folder;
+  // 标签全局共用：新标签记入白名单（值沿用兜底文件夹名，只为兼容旧结构），
+  // 落点由 moveToFolder 统一决定，msg.folder 不再参与
+  if (msg.prefix && !PREFIX_FOLDER[msg.prefix] && !(msg.prefix in CUSTOM_PREFIX)) {
+    CUSTOM_PREFIX[msg.prefix] = CONST.FALLBACK_FOLDER;
     await saveCustoms();
   }
-  folder = await moveToFolder(id, msg.prefix, msg.folder);
+  const folder = await moveToFolder(id, msg.prefix, null);
   return { ok: true, id, title: newTitle, folder, custom: !!CUSTOM_PREFIX[msg.prefix] };
 }
 
@@ -168,7 +168,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           prefix: s.prefix,
           name: s.name,
           kw: s.kw,
-          folder: s.folder || PREFIX_FOLDER[s.prefix] || CUSTOM_PREFIX[s.prefix] || '',
           source: s.source,
           title: titleOf(s)
         });
@@ -204,32 +203,114 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: true, items, folders: FOLDERS.map(f => f.name) });
         return;
       }
-      // 新增类别并指定放进哪个文件夹（已存在则直接改文件夹）
+      // 新增标签（全局共用，不再指定文件夹）
       case 'catAdd': {
         const pfx = String(msg.name || '').trim();
-        const folder = String(msg.folder || '').trim();
-        if (!pfx) { sendResponse({ ok: false, msg: '类别名不能为空' }); return; }
-        if (pfx.length > 14) { sendResponse({ ok: false, msg: '类别名最多 14 个字' }); return; }
-        if (/[丨｜【】]/.test(pfx)) { sendResponse({ ok: false, msg: '类别名不能含「｜」「【】」' }); return; }
-        if (!FOLDERS.some(f => f.name === folder)) { sendResponse({ ok: false, msg: '请选择要放进哪个文件夹' }); return; }
-        if (PREFIX_FOLDER[pfx]) { sendResponse({ ok: false, msg: '「' + pfx + '」已经是类别了，要换文件夹请点它选「移动」' }); return; }
+        const taken = [];
+        for (const f of FOLDERS) for (const p of f.prefixes) taken.push(p);
+        for (const p in CUSTOM_PREFIX) taken.push(p);
+        const v = validatePrefixName(pfx, taken);
+        if (!v.ok) { sendResponse({ ok: false, msg: v.msg }); return; }
 
-        // 曾经删掉的自带类别：加回来 = 从删除表摘掉 + 把归属还回去
+        // 曾删掉的自带标签：加回来 = 从删除表摘掉 + 恢复内置归属（只作合法标签白名单用）
         const patch = await getPatch();
         if (patch.prefixRemove[pfx]) {
           delete patch.prefixRemove[pfx];
-          const tf = FOLDERS.find(f => f.name === folder);
+          const home = DEFAULT_FOLDERS.find(f => f.prefixes.indexOf(pfx) >= 0);
+          const tf = FOLDERS.find(f => f.name === (home && home.name));
           if (tf && !tf.prefixes.includes(pfx)) tf.prefixes.push(pfx);
           rebuildPrefixMap();
           await saveFolders();
           await savePatch(patch);
-          sendResponse({ ok: true, name: pfx, folder, restored: true });
+          sendResponse({ ok: true, name: pfx, restored: true });
           return;
         }
 
-        CUSTOM_PREFIX[pfx] = folder;
+        // 新标签的值沿用兜底文件夹名，只为兼容旧结构；落点与它无关
+        CUSTOM_PREFIX[pfx] = CONST.FALLBACK_FOLDER;
         await saveCustoms();
-        sendResponse({ ok: true, name: pfx, folder });
+        sendResponse({ ok: true, name: pfx });
+        return;
+      }
+      // 标签改名：停用旧名 + 新建新名 + 迁移规则（不碰 BASELINE，重启由 patch 维持）
+      // 语义：「恢复初始规则」会撤销改名，回到出厂标签——与按钮字面意思一致
+      case 'catRename': {
+        const old = String(msg.old || '').trim();
+        const name = String(msg.name || '').trim();
+        const isBuiltin = !!PREFIX_FOLDER[old];
+        const isCustom = old in CUSTOM_PREFIX;
+        if (!isBuiltin && !isCustom) { sendResponse({ ok: false, msg: '找不到标签「' + old + '」' }); return; }
+        // 兜底标签被硬编码在 4 处默认值里，禁止改名
+        if (old === CONST.UNKNOWN_PREFIX || old === CONST.DUP_PREFIX) {
+          sendResponse({ ok: false, msg: '「' + old + '」是兜底标签，不能改名' }); return;
+        }
+        if (old === name) { sendResponse({ ok: true, name, renamed: false, rules: 0 }); return; }
+        const taken = [];
+        for (const f of FOLDERS) for (const p of f.prefixes) taken.push(p);
+        for (const p in CUSTOM_PREFIX) taken.push(p);
+        const v = validatePrefixName(name, taken);
+        if (!v.ok) { sendResponse({ ok: false, msg: v.msg }); return; }
+
+        const patch = await getPatch();
+        let rules = 0;
+
+        // 1) 域名规则：PATCH 里的 v[0] 改名（域名 key 不动）；内置规则写进 patch 覆盖
+        for (const k in DOMAIN_RULES) {
+          if (DOMAIN_RULES[k][0] !== old || patch.domainRemove.indexOf(k) >= 0) continue;
+          const v2 = DOMAIN_RULES[k];
+          patch.domainRules[k] = [name, v2[1], v2[2]];
+          rules++;
+        }
+        // 2) 关键词规则：PATCH 里的 prefix 改名，正则原样保留
+        for (const r of patch.keywordRules) {
+          if (r && r.prefix === old) { r.prefix = name; rules++; }
+        }
+        // 3) 内置关键词：压制 BASELINE 的旧规则（key=正则\0旧名），新名版本已在 patch 里
+        for (const key of RULES_META.builtinKeywords) {
+          const cut = key.lastIndexOf('\u0000');
+          if (cut < 0 || key.slice(cut + 1) !== old) continue;
+          const parts = key.split('\u0000');
+          const src = parts[0], flags = parts[2] || 'i';
+          // 把旧名规则搬成新名，写进 patch（正则 source/flags 绝不改）
+          let reObj;
+          try { reObj = new RegExp(src, flags); } catch (e) { continue; }
+          if (!patch.keywordRules.some(r => r && r.re === src && (r.flags || 'i') === flags && r.prefix === name)) {
+            patch.keywordRules.push({ re: src, flags, prefix: name, kw: '' });
+          }
+          if (patch.keywordRemove.indexOf(key) < 0) patch.keywordRemove.push(key);
+          rules++;
+        }
+        // 4) 内置标签的归属：FOLDERS 里 A→B，并压制默认归属（重启不复活）
+        for (const f of FOLDERS) {
+          f.prefixes = f.prefixes.map(p => p === old ? name : p);
+        }
+        if (patch.prefixRemove[old]) {
+          delete patch.prefixRemove[old];
+          patch.prefixRemove[name] = 1;
+        } else if (patch.prefixRemove[name]) {
+          delete patch.prefixRemove[name];   // 新名曾删过：清掉，避免被当成恢复标签
+        }
+        if (isBuiltin) patch.prefixRemove[old] = 1;   // 旧名是自带的：压住 DEFAULT_FOLDERS
+        rebuildPrefixMap();
+        await saveFolders();
+
+        // 5) 自定义标签映射同步
+        if (isCustom) {
+          const val = CUSTOM_PREFIX[old];
+          delete CUSTOM_PREFIX[old];
+          CUSTOM_PREFIX[name] = val;
+          await saveCustoms();
+        }
+
+        // 6) 最近使用记录同步
+        try {
+          const s = await chrome.storage.local.get('recentPrefix');
+          const list = (s.recentPrefix || []).map(p => p === old ? name : p);
+          await chrome.storage.local.set({ recentPrefix: Array.from(new Set(list)).slice(0, 5) });
+        } catch (e) { /* 无 recent 不影响主流程 */ }
+
+        await savePatch(patch);
+        sendResponse({ ok: true, name, renamed: true, rules });
         return;
       }
       // 删除类别（只从配置移除，不动已有书签）
@@ -450,8 +531,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // 清空所有自定义增删，回到出厂规则（内存也立刻还原）
         await chrome.storage.local.remove('rulesPatch');
         applyRulesPatch(null);
-        // 删掉的类别也要回来：把出厂归属重新并回文件夹配置
+        // 删掉的类别也要回来：把出厂归属重新并回文件夹配置。
+        // 改名也是通过改 FOLDERS[].prefixes 实现的，恢复出厂要把这些改名痕迹一起清掉，
+        // 否则「开发→编程」后恢复出厂会出现新旧两个标签并存。
         let restored = 0;
+        for (const f of FOLDERS) f.prefixes = [];
         for (const f of DEFAULT_FOLDERS) {
           const tf = FOLDERS.find(x => x.name === f.name);
           if (!tf) continue;
@@ -459,11 +543,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (!tf.prefixes.includes(p)) { tf.prefixes.push(p); restored++; }
           }
         }
-        if (restored) { rebuildPrefixMap(); await saveFolders(); }
+        // 用户自建标签（CUSTOM_PREFIX）不受恢复出厂影响，但改名产生的旧 key 可能是内置标签的新名，
+        // 这里只清 FOLDERS 里的痕迹，CUSTOM_PREFIX 保持原样（本来就是用户资产）
+        rebuildPrefixMap();
+        await saveFolders();
         sendResponse({
           ok: true,
-          msg: '已恢复初始规则，共 ' + Object.keys(DOMAIN_RULES).length + ' 条网址规则' +
-               (restored ? '，并恢复 ' + restored + ' 个类别' : '')
+          msg: '已恢复出厂设置：当前 ' + Object.keys(DOMAIN_RULES).length + ' 条网址规则 / ' +
+               KEYWORD_RULES.length + ' 条关键词规则（出厂不含预设规则）' +
+               (restored ? '，恢复 ' + restored + ' 个默认标签' : '') + '；已有书签和自建标签未动'
         });
         return;
       }
