@@ -840,5 +840,55 @@ function send(store, msg) {
   const optJs = fs.readFileSync(DIR + 'options.js', 'utf8');
   ok(/'#' \+ idx/.test(optJs), '关键词规则显示优先级序号');
 
-  console.log('\n通过 ' + pass + ' / 失败 ' + fail);
-})().catch(e => { console.error('测试异常', e); process.exit(1); });
+  // ── [29] 一键整理旧书签（批量预览/执行/幂等/不用 AI）
+  console.log('\n[29] 一键整理旧书签');
+  const st5 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st5.addFolder('1', t);
+  const stg5 = makeStorage({});
+  loadExt(st5, stg5);
+  await new Promise(r => setTimeout(r, 60));
+  stg5.data.useai = false;
+  // 预置规则 + 造一批老书签：3 条可整理、1 条已格式化、1 条规则没命中
+  await send(st5, { type: 'ruleDomainSet', key: 'site-a.example', prefix: '工具', name: 'A站', kw: '测试' });
+  await send(st5, { type: 'ruleKeywordSet', re: '暗黑破坏', prefix: '游戏', kw: '攻略' });
+  st5.addBookmark('1', '关于A站的介绍 - 某某网', 'https://site-a.example/page1');
+  st5.addBookmark('1', '暗黑破坏神4攻略', 'https://site-b.example/page2');
+  st5.addBookmark('1', '旧书签三', 'https://site-c.example/page3');
+  st5.addBookmark('1', '【工具】已格式化｜示例', 'https://done.example/page4');
+  st5.addBookmark('1', '无规则命中的页面标题', 'https://nomatch.example/page5');
+
+  const pv5 = await send(st5, { type: 'organizePreview' });
+  ok(pv5.ok && pv5.total === 2, '预览：只统计规则命中的未格式化书签（2 条），实际 ' + pv5.total);
+  ok(pv5.willRename === 2 && pv5.willMove === 2, '预览统计改名/挪位数');
+  ok(pv5.sample.every(s => s.newTitle.indexOf('【') === 0), '示例都是【标签】格式');
+
+  const ogRun = await send(st5, { type: 'organizeStart' });
+  ok(ogRun.ok && ogRun.total === 2, '启动整理，任务数 2');
+  // 轮询状态直到完成（organizeRun 是后台任务，避免跨沙箱消息串扰）
+  let ogDone = null;
+  for (let i = 0; i < 50 && !ogDone; i++) {
+    await new Promise(r => setTimeout(r, 30));
+    const s = await send(st5, { type: 'organizeStatus' });
+    if (s.ok && !s.none && !s.running) ogDone = s;
+  }
+  ok(ogDone && ogDone.done === 2 && ogDone.changed === 2 && ogDone.moved === 2, '执行完成：改名 2、挪位 2');
+  const ogA1 = st5.all().find(n => n.url === 'https://site-a.example/page1');
+  eq(ogA1.title, '【工具】A站｜测试', '域名规则书签已改名');
+  eq(ogA1.parentId, st5.bar.children.find(n => n.title === '其他｜归档').id, '已挪进兜底文件夹');
+  const ogA2 = st5.all().find(n => n.url === 'https://site-b.example/page2');
+  eq(ogA2.title, '【游戏】暗黑破坏神4｜攻略', '关键词规则书签已改名（用途与名称重复时自动去重）');
+  const untouched1 = st5.all().find(n => n.url === 'https://nomatch.example/page5');
+  eq(untouched1.title, '无规则命中的页面标题', '规则没命中的保持原状（不用 AI）');
+  const untouched2 = st5.all().find(n => n.url === 'https://done.example/page4');
+  eq(untouched2.title, '【工具】已格式化｜示例', '已格式化的不二次改动');
+
+  // 幂等：再跑一次预览应为 0
+  const pv6 = await send(st5, { type: 'organizePreview' });
+  ok(pv6.total === 0, '重复跑幂等：没有可整理项');
+
+  // UI 静态断言
+  ok(/organizePreview/.test(optJs) && /organizeStart/.test(optJs) && /organizeStop/.test(optJs), '设置页接了三个整理消息');
+  ok(/setInterval/.test(optJs), '进度轮询显示');
+  ok(/一键整理旧书签/.test(html), '设置页有整理入口');
+
+  console.log('\n通过 ' + pass + ' / 失败 ' + fail);})().catch(e => { console.error('测试异常', e); process.exit(1); });
