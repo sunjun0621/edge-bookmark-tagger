@@ -103,6 +103,45 @@ function migrateRulesInPatch(patch, oldName, newName) {
   return rules;
 }
 
+// 一次性收敛：旧版出厂带 40 个内置标签，v1.4 起只保留 工作/生活/技术/其他 + 兜底。
+// 保留：四个新默认、两个兜底、仍被现有规则引用的标签；用户自建标签在 CUSTOM_PREFIX，本就不动。
+// 用 storage 标记位只跑一次，重复运行无副作用。
+const LEGACY_TRIM_FLAG = 'defaultsV140';
+
+async function trimLegacyDefaultTags() {
+  try {
+    const s = await chrome.storage.local.get(LEGACY_TRIM_FLAG);
+    if (s[LEGACY_TRIM_FLAG]) return;
+    const keep = new Set(['工作', '生活', '技术', '其他', CONST.UNKNOWN_PREFIX, CONST.DUP_PREFIX]);
+    const used = new Set();
+    for (const k in DOMAIN_RULES) used.add(DOMAIN_RULES[k][0]);
+    for (const r of KEYWORD_RULES) used.add(r.prefix);
+    let removed = 0;
+    for (const f of FOLDERS) {
+      const next = [];
+      for (const p of f.prefixes) {
+        if (keep.has(p) || used.has(p)) next.push(p);
+        else removed++;
+      }
+      f.prefixes = next;
+    }
+    // 旧版 40 个标签里没有「生活」「技术」这两个名字，收敛后要按新出厂补回来
+    let added = 0;
+    for (const df of DEFAULT_FOLDERS) {
+      const tf = FOLDERS.find(f => f.name === df.name);
+      if (!tf) continue;
+      for (const p of df.prefixes) {
+        if (!tf.prefixes.includes(p)) { tf.prefixes.push(p); added++; }
+      }
+    }
+    if (removed || added) {
+      rebuildPrefixMap();
+      await saveFolders();
+    }
+    await chrome.storage.local.set({ [LEGACY_TRIM_FLAG]: 1 });
+  } catch (e) { console.warn('旧标签收敛失败', e); }
+}
+
 // 启动：载入自定义前缀 / 文件夹配置 / 规则补丁 → 迁移旧文件夹名
 // 书签树只读一次：迁移与文件夹缓存共用，冷启动少一趟全树遍历
 let ready = (async () => {
@@ -118,6 +157,7 @@ let ready = (async () => {
       if (applyPrefixRemove(s.rulesPatch.prefixRemove)) await saveFolders();
       applyRulesPatch(s.rulesPatch);
     }
+    await trimLegacyDefaultTags();
     const tree = await chrome.bookmarks.getTree();
     folderCache = { at: Date.now(), map: mapFolderIdsFromTree(tree) };
     await migrateFolderNames(tree);
@@ -694,7 +734,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({
           ok: true,
           msg: '已恢复出厂设置：当前 ' + Object.keys(DOMAIN_RULES).length + ' 条网址规则 / ' +
-               KEYWORD_RULES.length + ' 条关键词规则（出厂不含预设规则）' +
+               KEYWORD_RULES.length + ' 条关键词规则（出厂 4 标签 + 4 示例规则）' +
                (restored ? '，恢复 ' + restored + ' 个默认标签' : '') + '；已有书签和自建标签未动'
         });
         return;
