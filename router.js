@@ -103,6 +103,82 @@ async function applyTo(nodeId, url, title, c, node) {
   return { title: newTitle, folder: folderName, source: r.source };
 }
 
+// ── 一键整理现有书签 ─────────────────────────────────────
+// 对老书签跑与新收藏相同的判定（只走规则、不调 AI），改标题并统一挪进兜底文件夹。
+// 三阶段：preview（只算不写）→ start（分批执行）→ stop（中断）。幂等：已格式化的跳过。
+const ORGANIZE_BATCH = 25;   // 每批条数：批间让出主线程，避免几千条时卡住浏览器
+
+let organizeJob = null;      // 运行中的任务：{ plans, done, changed, moved, failed, stopped }
+
+// 收集全部 http(s) 书签节点（不含文件夹）
+function collectBookmarks(nodes, out) {
+  for (const n of nodes) {
+    if (n.url) {
+      if (/^https?:/i.test(n.url)) out.push(n);
+    } else if (n.children) {
+      collectBookmarks(n.children, out);
+    }
+  }
+  return out;
+}
+
+async function organizeScan() {
+  const tree = await chrome.bookmarks.getTree();
+  const bar = tree[0].children.find(n => !n.url) || tree[0];
+  const all = collectBookmarks(bar.children || [], []);
+  const fallback = defaultFolderName();
+  const ids = await folderIds();
+  const fallbackId = fallback ? ids[fallback] : '';
+  const plans = [];
+  for (const n of all) {
+    if (isFormatted(n.title)) continue;                       // 已格式化：不动
+    const r = ruleClassify(n.title, n.url);
+    if (!r) continue;                                         // 规则没命中：AI 不参与批量，保持原状
+    plans.push({
+      id: n.id, url: n.url, parentId: n.parentId,
+      oldTitle: n.title,
+      newTitle: titleOf(r),
+      prefix: r.prefix,
+      willMove: !!fallbackId && n.parentId !== fallbackId
+    });
+  }
+  return plans;
+}
+
+// 逐条执行计划：改名（标题变化时）+ 挪位（父目录不同时）
+async function organizeRun() {
+  const job = organizeJob;
+  const fallbackId = (await folderIds())[defaultFolderName()];
+  for (let i = job.done; i < job.plans.length && !job.stopped; i++) {
+    const p = job.plans[i];
+    try {
+      if (p.newTitle !== p.oldTitle) {
+        await chrome.bookmarks.update(p.id, { title: p.newTitle });
+        job.changed++;
+      }
+      if (fallbackId) {
+        const [node] = await chrome.bookmarks.get(p.id);
+        if (node && node.parentId !== fallbackId) {
+          await chrome.bookmarks.move(p.id, { parentId: fallbackId, index: 0 });
+          job.moved++;
+        }
+      }
+      p.ok = true;
+    } catch (e) {
+      p.ok = false;
+      p.err = String((e && e.message) || e);
+      job.failed++;
+    }
+    job.done = i + 1;
+    // 分批让出主线程：每 ORGANIZE_BATCH 条歇一拍，浏览器保持响应
+    if (job.done % ORGANIZE_BATCH === 0) {
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  job.finished = true;
+  return { done: job.done, total: job.plans.length, changed: job.changed, moved: job.moved, failed: job.failed, stopped: job.stopped };
+}
+
 // 手动保存（面板点「保存并整理」走这条）
 async function applyFromPanel(msg) {
   const r = { prefix: msg.prefix, name: msg.name, kw: msg.kw, source: 'popup' };
@@ -561,6 +637,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         });
         return;
       }
+
+      // ── 一键整理现有书签（批量：预览 → 确认执行 → 可中断）──
+      case 'organizePreview': {
+        const plans = await organizeScan();
+        sendResponse({
+          ok: true,
+          total: plans.length,
+          willRename: plans.filter(p => p.newTitle !== p.oldTitle).length,
+          willMove: plans.filter(p => p.willMove).length,
+          // 明细只回前 50 条，几千条时页面不必全量加载
+          sample: plans.slice(0, 50).map(p => ({
+            id: p.id, url: p.url, oldTitle: p.oldTitle, newTitle: p.newTitle, willMove: p.willMove
+          }))
+        });
+        return;
+      }
+      case 'organizeStart': {
+        if (organizeJob && !organizeJob.finished) {
+          sendResponse({ ok: false, msg: '已有整理任务在进行中' });
+          return;
+        }
+        const plans = await organizeScan();   // 重新扫描：以当前书签树为准，预览后可能有变化
+        if (!plans.length) { sendResponse({ ok: true, empty: true, total: 0 }); return; }
+        organizeJob = { plans, done: 0, changed: 0, moved: 0, failed: 0, stopped: false, finished: false };
+        // 不 await：后台自己跑完，页面关掉也不中断；进度走 organizeStatus 查
+        organizeRun().catch(e => { console.warn('整理任务异常', e); organizeJob.finished = true; });
+        sendResponse({ ok: true, total: plans.length });
+        return;
+      }
+      case 'organizeStatus':
+        sendResponse(organizeJob
+          ? { ok: true, running: !organizeJob.finished, done: organizeJob.done, total: organizeJob.plans.length,
+              changed: organizeJob.changed, moved: organizeJob.moved, failed: organizeJob.failed }
+          : { ok: true, running: false, none: true });
+        return;
+      case 'organizeStop':
+        if (organizeJob && !organizeJob.finished) organizeJob.stopped = true;
+        sendResponse({ ok: true });
+        return;
 
       // ── AI 连通性测试 ───────────────────────────
       case 'aiTest': {
