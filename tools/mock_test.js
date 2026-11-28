@@ -802,5 +802,43 @@ function send(store, msg) {
   ok(/AI 优先/.test(html), '设置页文案提到 AI 优先');
   ok(/规则只在 AI 失败时作备用/.test(html), '规则区文案说明备用语义');
 
+  // ── [28] v1.1.1：导入导出无损往返 / 关键词真实顺序 / 试算可解释
+  console.log('\n[28] 导出往返与试算明细');
+  const st4 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st4.addFolder('1', t);
+  const stg4 = makeStorage({});
+  loadExt(st4, stg4);
+  await new Promise(r => setTimeout(r, 60));
+  stg4.data.useai = false;   // 全程关 AI，走规则便于断言
+
+  // 建一条用户规则 + 删一个标签（产生 prefixRemove）
+  await send(st4, { type: 'ruleDomainSet', key: 'roundtrip.example', prefix: '工具', name: '往返站', kw: '测试' });
+  await send(st4, { type: 'catDel', name: '开发' });
+  ok(!!(stg4.data.rulesPatch.prefixRemove || {})['开发'], '删除标签产生 prefixRemove');
+
+  // 导出 → 清空 storage → 导入：停用标记必须完整往返
+  const exp = (await send(st4, { type: 'rulesExport' })).data;
+  ok(Array.isArray(exp.prefixRemove) === false && exp.prefixRemove && exp.prefixRemove['开发'] === 1, '导出包含 prefixRemove');
+  stg4.data.rulesPatch = undefined;
+  const imp = await send(st4, { type: 'rulesImport', patch: exp });
+  ok(imp.ok, '导入导出的完整文件成功');
+  ok((stg4.data.rulesPatch.prefixRemove || {})['开发'] === 1, '导入后 prefixRemove 保留（重启不复活）');
+  ok(!!(stg4.data.rulesPatch.domainRules || {})['roundtrip.example'], '导入后用户规则保留');
+
+  // 试算明细：detail 带回命中的具体规则
+  const pvRt = await send(st4, { type: 'preview', url: 'https://roundtrip.example/x', title: '某页' });
+  eq(pvRt.prefix, '工具', '试算命中用户规则');
+  ok(pvRt.detail && pvRt.detail.indexOf('roundtrip.example') >= 0, '试算返回命中的域名：' + pvRt.detail);
+
+  // 关键词规则 detail 带序号与命中片段
+  await send(st4, { type: 'ruleKeywordSet', re: '暗黑破坏', prefix: '游戏', kw: '' });
+  const pvKw = await send(st4, { type: 'preview', url: 'https://unknown.example/x', title: '暗黑破坏神4 页面' });
+  eq(pvKw.prefix, '游戏', '关键词规则命中');
+  ok(pvKw.detail && /#1 .*暗黑破坏/.test(pvKw.detail), '关键词明细带序号与命中片段：' + pvKw.detail);
+
+  // 静态：关键词列表按真实顺序显示（带序号）
+  const optJs = fs.readFileSync(DIR + 'options.js', 'utf8');
+  ok(/'#' \+ idx/.test(optJs), '关键词规则显示优先级序号');
+
   console.log('\n通过 ' + pass + ' / 失败 ' + fail);
 })().catch(e => { console.error('测试异常', e); process.exit(1); });
