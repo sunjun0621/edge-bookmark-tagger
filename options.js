@@ -686,7 +686,7 @@ $('rfName').addEventListener('keydown', e => { if (e.key === 'Enter') saveRule()
 $('rfKw').addEventListener('keydown', e => { if (e.key === 'Enter') saveRule(); });
 
 $('ruleReset').addEventListener('click', async () => {
-  if (!confirm('恢复出厂设置？\n\n你自己新增/修改/删除的规则与标签改名都会被清掉，回到出厂状态（出厂不含预设规则，默认标签会恢复）。已有书签和自建标签不受影响。')) return;
+  if (!confirm('恢复出厂设置？\n\n你自己新增/修改/删除的规则与标签改名都会被清掉，回到出厂状态（4 个标签 + 4 条示例规则，默认标签会恢复）。已有书签和自建标签不受影响。')) return;
   const r = await chrome.runtime.sendMessage({ type: 'rulesRestore' });
   showOut('impOut', (r && r.msg) || '已恢复初始规则');
   await loadRules();
