@@ -891,4 +891,97 @@ function send(store, msg) {
   ok(/setInterval/.test(optJs), '进度轮询显示');
   ok(/一键整理旧书签/.test(html), '设置页有整理入口');
 
+  // ── [30] 规则体检（只读诊断：无效/可疑规则）
+  console.log('\n[30] 规则体检');
+  const st6 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st6.addFolder('1', t);
+  const stg6 = makeStorage({});
+  loadExt(st6, stg6);
+  await new Promise(r => setTimeout(r, 60));
+  stg6.data.useai = false;
+
+  const dgClean = await send(st6, { type: 'rulesDoctor' });
+  ok(dgClean.ok && dgClean.findings.length === 0, '干净状态体检无问题');
+
+  // 通过导入绕过校验，制造各种问题规则
+  await send(st6, {
+    type: 'rulesImport',
+    patch: {
+      domainRules: {
+        'www.bad.example': ['工具', '带www', '测试'],          // 永远匹配不到
+        'orphan.example': ['不存在的标签', '孤儿', '测试'],      // 标签已不存在
+        'csdn.net': ['工具', '整站钉死', '测试']                 // 多内容平台提醒
+      },
+      keywordRules: [
+        { re: '游戏', flags: 'i', prefix: '工具', kw: '' },
+        { re: '暗黑游戏', flags: 'i', prefix: '工具', kw: '' },  // 被 #1 完全遮挡
+        { re: '.*', flags: 'i', prefix: '工具', kw: '' },        // 过宽
+        { re: '[未闭合', flags: 'i', prefix: '工具', kw: '' }    // 非法正则（导入不校验）
+      ]
+    }
+  });
+  const dg = await send(st6, { type: 'rulesDoctor' });
+  ok(dg.ok, '体检可执行');
+  ok(dg.findings.some(f => f.level === 'error' && f.key === 'www.bad.example'), '报出 www. 前缀的无效域名规则');
+  ok(dg.findings.some(f => f.level === 'error' && f.key === 'orphan.example'), '报出引用已删标签的规则');
+  ok(dg.findings.some(f => f.level === 'error' && /正则写错了/.test(f.msg)), '报出导入时被跳过的非法正则');
+  ok(dg.findings.some(f => f.level === 'warn' && /过宽/.test(f.msg)), '报出过宽正则');
+  ok(dg.findings.some(f => f.level === 'warn' && /永远轮不到/.test(f.msg)), '报出被前序规则遮挡的关键词规则');
+  ok(dg.findings.some(f => f.level === 'warn' && f.key === 'csdn.net'), '报出多内容平台整站规则提醒');
+  ok(/ruleDoctor/.test(optJs) && /检查规则问题/.test(html), '设置页接入了体检按钮');
+
+  // ── [31] 标签合并（规则迁过去，旧标签消失，旧书签不动）
+  console.log('\n[31] 标签合并');
+  const st8 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st8.addFolder('1', t);
+  const stg8 = makeStorage({});
+  loadExt(st8, stg8);
+  await new Promise(r => setTimeout(r, 60));
+  stg8.data.useai = false;
+  await send(st8, { type: 'catAdd', name: '合并源' });
+  await send(st8, { type: 'catAdd', name: '合并目标' });
+  await send(st8, { type: 'ruleDomainSet', key: 'merge-a.example', prefix: '合并源', name: '源站', kw: '测试' });
+  await send(st8, { type: 'ruleKeywordSet', re: '合并测试词', prefix: '合并源', kw: '保留用途' });
+  await send(st8, { type: 'ruleDomainSet', key: 'merge-b.example', prefix: '合并目标', name: '目标站', kw: '测试' });
+  // 旧书签：合并后标题不能被改
+  const oldBm = st8.addBookmark('1', '【合并源】旧书签｜测试', 'https://old.example/x');
+
+  const mg = await send(st8, { type: 'catMerge', from: '合并源', to: '合并目标' });
+  ok(mg.ok && mg.merged && mg.rules === 2, '合并成功，迁移 2 条规则');
+  let cl8 = await send(st8, { type: 'catList' });
+  ok(!cl8.items.some(c => c.name === '合并源'), '源标签已消失');
+  const tg = cl8.items.find(c => c.name === '合并目标');
+  ok(tg && tg.rules === 3, '目标标签规则数为 3（原有 1 + 迁入 2）');
+  ok(!('合并源' in stg8.data.customPrefix) && ('合并目标' in stg8.data.customPrefix), 'customPrefix 只留目标标签');
+  eq(stg8.data.rulesPatch.domainRules['merge-a.example'][0], '合并目标', '域名规则已迁到目标标签');
+  const mgKw = stg8.data.rulesPatch.keywordRules.find(r => r.re === '合并测试词');
+  ok(mgKw && mgKw.prefix === '合并目标' && mgKw.kw === '保留用途', '关键词规则迁移且用途保留');
+  const pvMg = await send(st8, { type: 'preview', url: 'https://merge-a.example/x', title: 'x' });
+  eq(pvMg.prefix, '合并目标', '合并后规则立即命中目标标签');
+  eq(st8.find(oldBm.id).title, '【合并源】旧书签｜测试', '旧书签标题保持不变');
+
+  // 重启后合并结果稳定
+  loadExt(st8, stg8);
+  await new Promise(r => setTimeout(r, 60));
+  cl8 = await send(st8, { type: 'catList' });
+  ok(!cl8.items.some(c => c.name === '合并源'), '重启后源标签不复活');
+  ok(cl8.items.some(c => c.name === '合并目标'), '重启后目标标签仍在');
+
+  // 边界：并到自己 / 兜底标签 / 不存在
+  ok(!(await send(st8, { type: 'catMerge', from: '合并目标', to: '合并目标' })).ok, '合并到自己被拒');
+  ok(!(await send(st8, { type: 'catMerge', from: '待整理', to: '合并目标' })).ok, '兜底标签作为来源被拒');
+  ok(!(await send(st8, { type: 'catMerge', from: '合并目标', to: '待删' })).ok, '兜底标签作为目标被拒');
+  ok(!(await send(st8, { type: 'catMerge', from: '不存在的标签X', to: '合并目标' })).ok, '来源不存在被拒');
+
+  // 内置标签合并进自定义：旧名压进 prefixRemove，重启不复活
+  const mg2 = await send(st8, { type: 'catMerge', from: 'AI', to: '合并目标' });
+  ok(mg2.ok, '内置标签可合并进自定义标签');
+  ok((stg8.data.rulesPatch.prefixRemove || {})['AI'] === 1, '内置旧名记入 prefixRemove');
+  loadExt(st8, stg8);
+  await new Promise(r => setTimeout(r, 60));
+  cl8 = await send(st8, { type: 'catList' });
+  ok(!cl8.items.some(c => c.name === 'AI'), '重启后内置旧名不复活');
+
+  ok(/catMerge/.test(optJs) && /合并到另一个标签/.test(optJs), '浮层接入合并入口');
+
   console.log('\n通过 ' + pass + ' / 失败 ' + fail);})().catch(e => { console.error('测试异常', e); process.exit(1); });
