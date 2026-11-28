@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "书签自动归类 · 【标签】名称｜用途",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "收藏网页时自动改名归类：AI 优先识别，标签写在标题【】里、全局共用；新书签统一平铺进「其他｜归档」。出厂零预设规则，可自建备用规则。",
   "permissions": [
     "bookmarks",
