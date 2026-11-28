@@ -10,11 +10,21 @@ function kwFallback(prefix, matched) {
 
 function ruleClassify(title, url) {
   const hit = domainHit(url);
-  if (hit) return { prefix: hit[0], name: hit[1], kw: hit[2], source: '网址规则' };
+  if (hit) {
+    // detail：命中的具体规则（域名逐级回退时命中的是哪个键），供试算展示
+    const keys = hostOf(url).split('.');
+    let hitKey = '';
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k = keys.slice(i).join('.');
+      if (DOMAIN_RULES[k]) { hitKey = k; break; }
+    }
+    return { prefix: hit[0], name: hit[1], kw: hit[2], source: '网址规则', detail: hitKey };
+  }
   const text = (title || '') + ' ' + (url || '');
-  for (const r of KEYWORD_RULES) {
+  for (let i = 0; i < KEYWORD_RULES.length; i++) {
+    const r = KEYWORD_RULES[i];
     const m = text.match(r.re);
-    if (m) return { prefix: r.prefix, name: cleanName(title), kw: r.kw || kwFallback(r.prefix, m[0]), source: '关键词规则' };
+    if (m) return { prefix: r.prefix, name: cleanName(title), kw: r.kw || kwFallback(r.prefix, m[0]), source: '关键词规则', detail: '#' + (i + 1) + ' /' + r.re.source + '/' + r.re.flags + ' 命中「' + m[0] + '」' };
   }
   return null;
 }
@@ -125,7 +135,9 @@ function exportRules() {
     domainRules: Object.assign({}, DOMAIN_RULES),
     keywordRules: KEYWORD_RULES.map(r => ({ re: r.re.source, flags: r.re.flags, prefix: r.prefix, kw: r.kw || '' })),
     domainRemove: RULES_META.domainRemove.slice(),
-    keywordRemove: RULES_META.keywordRemove.slice()
+    keywordRemove: RULES_META.keywordRemove.slice(),
+    // 无损往返：停用的标签也要跟着走，否则导入后重启会复活
+    prefixRemove: Object.assign({}, RULES_META.prefixRemove || {})
   };
 }
 
