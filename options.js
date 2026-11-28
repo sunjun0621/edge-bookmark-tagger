@@ -66,6 +66,68 @@ $('reload').addEventListener('click', async () => {
   showOut('folderOut', lines.join('\n') || '未找到任何一级文件夹，请先导入整理后的书签文件。');
 });
 
+// ── 一键整理旧书签：预览 → 确认 → 分批执行（后台跑，页面可关）──
+let orgTimer = 0;
+
+function orgProgress(done, total, changed, moved, failed) {
+  return `进度：${done} / ${total}（改名 ${changed}，挪位 ${moved}${failed ? '，失败 ' + failed : ''}）`;
+}
+
+$('orgPreview').addEventListener('click', async () => {
+  const btn = $('orgPreview');
+  btn.disabled = true;
+  btn.textContent = '扫描中…';
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'organizePreview' });
+    if (!r || !r.ok) throw new Error((r && r.msg) || '扫描失败');
+    const lines = [`共扫描到 ${r.total} 条可整理的书签（改名 ${r.willRename}、挪位 ${r.willMove}）。`];
+    if (!r.total) {
+      lines.push('没有需要整理的：都已格式化，或规则没命中（批量整理不用 AI）。');
+      $('orgStart').disabled = true;
+    } else {
+      lines.push('示例（最多 50 条）：');
+      for (const s of r.sample) {
+        lines.push(`· ${s.oldTitle}  →  ${s.newTitle}${s.willMove ? '（挪位）' : ''}`);
+      }
+      if (r.total > r.sample.length) lines.push(`… 其余 ${r.total - r.sample.length} 条类似。`);
+      $('orgStart').disabled = false;
+    }
+    showOut('orgOut', lines.join('\n'));
+  } catch (e) {
+    showOut('orgOut', '扫描失败：' + ((e && e.message) || e));
+  }
+  btn.disabled = false;
+  btn.textContent = '预览将改动什么';
+});
+
+$('orgStart').addEventListener('click', async () => {
+  const r = await chrome.runtime.sendMessage({ type: 'organizeStart' });
+  if (!r || !r.ok) { showOut('orgOut', (r && r.msg) || '启动失败'); return; }
+  if (r.empty) { showOut('orgOut', '没有需要整理的书签'); return; }
+  $('orgStart').disabled = true;
+  $('orgStop').style.display = '';
+  showOut('orgOut', orgProgress(0, r.total, 0, 0, 0) + '\n任务在后台运行，关掉本页也不会中断。');
+  // 轮询进度，跑完自动恢复按钮
+  clearInterval(orgTimer);
+  orgTimer = setInterval(async () => {
+    const s = await chrome.runtime.sendMessage({ type: 'organizeStatus' });
+    if (!s || !s.ok || s.none) { clearInterval(orgTimer); return; }
+    showOut('orgOut', orgProgress(s.done, s.total, s.changed, s.moved, s.failed) +
+      (s.running ? '' : '\n整理完成。没命中的书签保持原状，可再点「预览」复查。'));
+    if (!s.running) {
+      clearInterval(orgTimer);
+      $('orgStart').disabled = false;
+      $('orgStop').style.display = 'none';
+      $('orgPreview').click();   // 跑完自动刷新预览，方便核对剩余
+    }
+  }, 500);
+});
+
+$('orgStop').addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'organizeStop' });
+  showOut('orgOut', '已请求停止，当前批次跑完即停。');
+});
+
 // ── 规则导入导出 ───────────────────────────
 $('expBtn').addEventListener('click', async () => {
   const r = await chrome.runtime.sendMessage({ type: 'rulesExport' });
