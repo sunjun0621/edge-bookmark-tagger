@@ -9,7 +9,7 @@
 var DOMAIN_RULES = {};
 
 // 内置规则的键值快照：编辑规则时用来区分「内置」与「用户新增」，也用于一键撤销
-// domainRemove / keywordRemove / prefixRemove 由 storage.rulesPatch 恢复，决定哪些内置规则被停用
+// domainRemove / keywordRemove 由 storage.rulesPatch 恢复，决定哪些内置规则被停用
 var RULES_META = { builtinDomains: [], builtinKeywords: [], domainRemove: [], keywordRemove: [], prefixRemove: {} };
 
 // 全局文案与默认值：background / popup / options 唯一来源，别处不要再写死
@@ -25,6 +25,14 @@ var CONST = {
   KW_MAX: 8,
   AI_TIMEOUT: 3000
 };
+
+// 多内容平台：同一域名下什么内容都有，给它们加「整站域名规则」会把所有页面
+// 都改成同一个名字。规则体检用这份清单做提醒（与生成脚本的 GENERIC/PINNED 一致）。
+var BROAD_SITES = ['github.com','docs.qq.com','kdocs.cn','bilibili.com','zhihu.com',
+  'reddit.com','flowus.cn','lanzout.com','link3.cc','pan.baidu.com','jianshu.com',
+  'blog.csdn.net','csdn.net','cnblogs.com','mubu.com','gitee.com','notion.so',
+  'iqiyi.com','bbs.nga.cn','study.163.com','curseforge.com','softpedia.com',
+  'elitepviders.com','sordum.org','doc.bilistudy.com','shipengliang.com','ancient.fenbi.com'];
 
 var DEFAULT_FOLDERS = [
   { name: '工作｜学习', prefixes: ['工作', '办公', '写作', '学习', '邮箱'] },
