@@ -56,6 +56,14 @@ var CONST = {
   AI_TIMEOUT: 3000
 };
 
+// 多内容平台：同一域名下什么内容都有，给它们加「整站域名规则」会把所有页面
+// 都改成同一个名字。规则体检用这份清单做提醒（与生成脚本的 GENERIC/PINNED 一致）。
+var BROAD_SITES = ['github.com','docs.qq.com','kdocs.cn','bilibili.com','zhihu.com',
+  'reddit.com','flowus.cn','lanzout.com','link3.cc','pan.baidu.com','jianshu.com',
+  'blog.csdn.net','csdn.net','cnblogs.com','mubu.com','gitee.com','notion.so',
+  'iqiyi.com','bbs.nga.cn','study.163.com','curseforge.com','softpedia.com',
+  'elitepviders.com','sordum.org','doc.bilistudy.com','shipengliang.com','ancient.fenbi.com'];
+
 var DEFAULT_FOLDERS = [
   { name: '工作｜学习', prefixes: ['工作', '办公', '写作', '学习', '邮箱'] },
   { name: '生活｜娱乐', prefixes: ['影视', '视频', '音乐', '动漫', '阅读', '播客', '游戏', '壁纸', '摄影', '购物', '社交', '资讯'] },
