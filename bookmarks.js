@@ -238,11 +238,15 @@ async function removeFolder(name) {
     ? (FOLDERS.find(f => f.name !== name) || {}).name
     : defaultFolderName();
   FOLDERS.splice(i, 1);
-  if (moved.length && fallback) {
+  // 归属迁移：内置标签进兜底文件夹；自建标签改 CUSTOM_PREFIX（即使该文件夹里没有内置标签也要改）
+  if (fallback) {
     const tf = FOLDERS.find(f => f.name === fallback);
     if (tf) for (const p of moved) if (!tf.prefixes.includes(p)) tf.prefixes.push(p);
-    for (const k in CUSTOM_PREFIX) if (CUSTOM_PREFIX[k] === name) CUSTOM_PREFIX[k] = fallback;
-    await saveCustoms();
+    let customsTouched = false;
+    for (const k in CUSTOM_PREFIX) {
+      if (CUSTOM_PREFIX[k] === name) { CUSTOM_PREFIX[k] = fallback; customsTouched = true; }
+    }
+    if (customsTouched) await saveCustoms();
   }
   await saveFolders();
   rebuildPrefixMap();
