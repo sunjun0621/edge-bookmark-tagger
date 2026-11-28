@@ -85,8 +85,14 @@ function migrateRulesInPatch(patch, oldName, newName) {
     const parts = key.split('\u0000');
     const src = parts[0], flags = parts[2] || 'i';
     try { new RegExp(src, flags); } catch (e) { continue; }
+    // 保留原规则的用途词：从基线里查回 kw，别把「工具」那条的「技术」丢成空
+    let baseKw = '';
+    try {
+      const b = baseline().keyword.find(x => x.re.source === src && x.prefix === oldName);
+      if (b) baseKw = b.kw || '';
+    } catch (e) { /* 基线不可用时留空 */ }
     if (!patch.keywordRules.some(r => r && r.re === src && (r.flags || 'i') === flags && r.prefix === newName)) {
-      patch.keywordRules.push({ re: src, flags, prefix: newName, kw: '' });
+      patch.keywordRules.push({ re: src, flags, prefix: newName, kw: baseKw });
     }
     if (patch.keywordRemove.indexOf(key) < 0) patch.keywordRemove.push(key);
     rules++;
@@ -125,13 +131,15 @@ async function trimLegacyDefaultTags() {
       }
       f.prefixes = next;
     }
-    // 旧版 40 个标签里没有「生活」「技术」这两个名字，收敛后要按新出厂补回来
+    // 旧版 40 个标签里没有「生活」「工具」这两个名字，收敛后要按新出厂补回来；
+    // 找不到同名文件夹（用户改过名）时放进兜底文件夹，保证标签一定回到池子
     let added = 0;
+    const hasTag = p => FOLDERS.some(f => f.prefixes.includes(p));
     for (const df of DEFAULT_FOLDERS) {
-      const tf = FOLDERS.find(f => f.name === df.name);
-      if (!tf) continue;
       for (const p of df.prefixes) {
-        if (!tf.prefixes.includes(p)) { tf.prefixes.push(p); added++; }
+        if (hasTag(p)) continue;
+        const tf = FOLDERS.find(f => f.name === df.name) || FOLDERS.find(f => f.name === defaultFolderName());
+        if (tf) { tf.prefixes.push(p); added++; }
       }
     }
     if (removed || added) {
@@ -424,6 +432,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const home = DEFAULT_FOLDERS.find(f => f.prefixes.indexOf(pfx) >= 0);
           const tf = FOLDERS.find(f => f.name === (home && home.name));
           if (tf && !tf.prefixes.includes(pfx)) tf.prefixes.push(pfx);
+          if (!tf) {
+            // 原文件夹已改名或删除：作为自建标签恢复，保证它真的回到标签池
+            CUSTOM_PREFIX[pfx] = CONST.FALLBACK_FOLDER;
+            await saveCustoms();
+          }
           rebuildPrefixMap();
           await saveFolders();
           await savePatch(patch);
