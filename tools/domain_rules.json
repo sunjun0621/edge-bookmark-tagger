@@ -1,4 +1,12 @@
 {
-  "stackoverflow.com": ["技术", "Stack Overflow", "技术问答"],
-  "youtube.com": ["生活", "YouTube", "视频"]
+  "stackoverflow.com": [
+    "工具",
+    "Stack Overflow",
+    "技术问答"
+  ],
+  "youtube.com": [
+    "生活",
+    "YouTube",
+    "视频"
+  ]
 }
