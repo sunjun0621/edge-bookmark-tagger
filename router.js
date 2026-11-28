@@ -61,6 +61,48 @@ function applyPrefixRemove(map) {
   return hit;
 }
 
+// 把补丁里所有引用 oldName 的规则迁移到 newName（改名与合并共用）。
+// 只改规则数据：域名 key 不动、正则 source/flags 不动；内置关键词靠 keywordRemove 压制。
+// 返回迁移的规则条数。patch 对象原地修改（keywordRules 会被去重后重新赋值）。
+function migrateRulesInPatch(patch, oldName, newName) {
+  let rules = 0;
+
+  // 1) 域名规则：v[0] 改名；已被停用的不碰
+  for (const k in DOMAIN_RULES) {
+    if (DOMAIN_RULES[k][0] !== oldName || patch.domainRemove.indexOf(k) >= 0) continue;
+    const v = DOMAIN_RULES[k];
+    patch.domainRules[k] = [newName, v[1], v[2]];
+    rules++;
+  }
+  // 2) 关键词规则：只改 prefix，正则原样保留
+  for (const r of patch.keywordRules) {
+    if (r && r.prefix === oldName) { r.prefix = newName; rules++; }
+  }
+  // 3) 内置关键词基线（出厂已无，保留兼容）：旧名进 keywordRemove 压制，新名版本写进 patch
+  for (const key of RULES_META.builtinKeywords) {
+    const cut = key.lastIndexOf('\u0000');
+    if (cut < 0 || key.slice(cut + 1) !== oldName) continue;
+    const parts = key.split('\u0000');
+    const src = parts[0], flags = parts[2] || 'i';
+    try { new RegExp(src, flags); } catch (e) { continue; }
+    if (!patch.keywordRules.some(r => r && r.re === src && (r.flags || 'i') === flags && r.prefix === newName)) {
+      patch.keywordRules.push({ re: src, flags, prefix: newName, kw: '' });
+    }
+    if (patch.keywordRemove.indexOf(key) < 0) patch.keywordRemove.push(key);
+    rules++;
+  }
+  // 4) 去重：改名/合并后两条不同来源的规则可能落成同一个 (正则, 标签)
+  const seen = new Set();
+  patch.keywordRules = patch.keywordRules.filter(r => {
+    if (!r || !r.re || !r.prefix) return true;
+    const k = r.re + '\u0000' + r.prefix;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return rules;
+}
+
 // 启动：载入自定义前缀 / 文件夹配置 / 规则补丁 → 迁移旧文件夹名
 // 书签树只读一次：迁移与文件夹缓存共用，冷启动少一趟全树遍历
 let ready = (async () => {
@@ -332,34 +374,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (!v.ok) { sendResponse({ ok: false, msg: v.msg }); return; }
 
         const patch = await getPatch();
-        let rules = 0;
+        // 规则迁移（域名 + 关键词 + 内置基线压制）由公共函数处理
+        const rules = migrateRulesInPatch(patch, old, name);
 
-        // 1) 域名规则：PATCH 里的 v[0] 改名（域名 key 不动）；内置规则写进 patch 覆盖
-        for (const k in DOMAIN_RULES) {
-          if (DOMAIN_RULES[k][0] !== old || patch.domainRemove.indexOf(k) >= 0) continue;
-          const v2 = DOMAIN_RULES[k];
-          patch.domainRules[k] = [name, v2[1], v2[2]];
-          rules++;
-        }
-        // 2) 关键词规则：PATCH 里的 prefix 改名，正则原样保留
-        for (const r of patch.keywordRules) {
-          if (r && r.prefix === old) { r.prefix = name; rules++; }
-        }
-        // 3) 内置关键词：压制 BASELINE 的旧规则（key=正则\0旧名），新名版本已在 patch 里
-        for (const key of RULES_META.builtinKeywords) {
-          const cut = key.lastIndexOf('\u0000');
-          if (cut < 0 || key.slice(cut + 1) !== old) continue;
-          const parts = key.split('\u0000');
-          const src = parts[0], flags = parts[2] || 'i';
-          // 把旧名规则搬成新名，写进 patch（正则 source/flags 绝不改）
-          let reObj;
-          try { reObj = new RegExp(src, flags); } catch (e) { continue; }
-          if (!patch.keywordRules.some(r => r && r.re === src && (r.flags || 'i') === flags && r.prefix === name)) {
-            patch.keywordRules.push({ re: src, flags, prefix: name, kw: '' });
-          }
-          if (patch.keywordRemove.indexOf(key) < 0) patch.keywordRemove.push(key);
-          rules++;
-        }
         // 4) 内置标签的归属：FOLDERS 里 A→B，并压制默认归属（重启不复活）
         for (const f of FOLDERS) {
           f.prefixes = f.prefixes.map(p => p === old ? name : p);
@@ -391,6 +408,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         await savePatch(patch);
         sendResponse({ ok: true, name, renamed: true, rules });
+        return;
+      }
+      // 标签合并：把 from 的规则全部迁到已存在的 to，然后删掉 from（旧书签标题不动）
+      case 'catMerge': {
+        const from = String(msg.from || '').trim();
+        const to = String(msg.to || '').trim();
+        if (!from || !to) { sendResponse({ ok: false, msg: '缺少要合并的标签' }); return; }
+        if (from === to) { sendResponse({ ok: false, msg: '不能合并到它自己' }); return; }
+        const fromBuiltin = !!PREFIX_FOLDER[from];
+        const fromCustom = from in CUSTOM_PREFIX;
+        const toOk = !!PREFIX_FOLDER[to] || to in CUSTOM_PREFIX;
+        if (!fromBuiltin && !fromCustom) { sendResponse({ ok: false, msg: '找不到标签「' + from + '」' }); return; }
+        if (!toOk) { sendResponse({ ok: false, msg: '找不到目标标签「' + to + '」' }); return; }
+        // 兜底标签两个方向都不许动：认不出的网页和重复链接必须有落点
+        const isFallback = n => n === CONST.UNKNOWN_PREFIX || n === CONST.DUP_PREFIX;
+        if (isFallback(from) || isFallback(to)) {
+          sendResponse({ ok: false, msg: '「待整理」「待删」是兜底标签，不能参与合并' }); return;
+        }
+
+        const patch = await getPatch();
+        const rules = migrateRulesInPatch(patch, from, to);
+
+        // 摘掉旧标签（目标是已有的标签，不能像改名那样 map，否则 FOLDERS 里出现重复）
+        for (const f of FOLDERS) f.prefixes = f.prefixes.filter(p => p !== from);
+        delete patch.prefixRemove[from];
+        if (fromBuiltin) patch.prefixRemove[from] = 1;   // 压住 DEFAULT_FOLDERS，重启不复活
+        rebuildPrefixMap();
+        await saveFolders();
+
+        if (fromCustom) { delete CUSTOM_PREFIX[from]; await saveCustoms(); }
+
+        try {
+          const s = await chrome.storage.local.get('recentPrefix');
+          const list = (s.recentPrefix || []).map(p => p === from ? to : p);
+          await chrome.storage.local.set({ recentPrefix: Array.from(new Set(list)).slice(0, 5) });
+        } catch (e) { /* 无 recent 不影响主流程 */ }
+
+        await savePatch(patch);
+        sendResponse({ ok: true, name: to, from, merged: true, rules });
         return;
       }
       // 删除类别（只从配置移除，不动已有书签）
@@ -503,6 +559,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'rulesExport':
         sendResponse({ ok: true, data: exportRules() });
         return;
+      // 规则体检：只读扫描，返回无效/可疑规则清单
+      case 'rulesDoctor': {
+        const findings = await diagnoseRules();
+        sendResponse({ ok: true, findings });
+        return;
+      }
       case 'rulesImport': {
         const patch = msg.patch || {};
         const s = await chrome.storage.local.get('rulesPatch');
