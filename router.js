@@ -112,7 +112,7 @@ async function trimLegacyDefaultTags() {
   try {
     const s = await chrome.storage.local.get(LEGACY_TRIM_FLAG);
     if (s[LEGACY_TRIM_FLAG]) return;
-    const keep = new Set(['工作', '生活', '技术', '其他', CONST.UNKNOWN_PREFIX, CONST.DUP_PREFIX]);
+    const keep = new Set(['工作', '生活', '工具', '其他', CONST.UNKNOWN_PREFIX, CONST.DUP_PREFIX]);
     const used = new Set();
     for (const k in DOMAIN_RULES) used.add(DOMAIN_RULES[k][0]);
     for (const r of KEYWORD_RULES) used.add(r.prefix);
@@ -142,6 +142,48 @@ async function trimLegacyDefaultTags() {
   } catch (e) { console.warn('旧标签收敛失败', e); }
 }
 
+// 1.4.0 → 1.4.1：默认标签「技术」改名为「工具」。
+// 已经跑过 1.4.0 收敛的用户，FOLDERS 里有「技术」；这里把它迁移成「工具」，
+// 同时迁移引用它的规则，保证新出厂规则与标签池一致。只跑一次。
+const TECH_RENAME_FLAG = 'defaultsV141';
+
+async function normalizeTechTag() {
+  try {
+    const s = await chrome.storage.local.get(TECH_RENAME_FLAG);
+    if (s[TECH_RENAME_FLAG]) return;
+    const hasTech = FOLDERS.some(f => f.prefixes.includes('技术')) || ('技术' in CUSTOM_PREFIX);
+    if (!hasTech) {
+      await chrome.storage.local.set({ [TECH_RENAME_FLAG]: 1 });
+      return;
+    }
+    const patch = await getPatch();
+    migrateRulesInPatch(patch, '技术', '工具');
+    // 「工具」放到原来「技术」所在的文件夹；没有就放兜底文件夹
+    const homes = FOLDERS.filter(f => f.prefixes.includes('技术'));
+    let placed = false;
+    for (const f of homes) {
+      if (!f.prefixes.includes('工具')) f.prefixes.push('工具');
+      placed = true;
+    }
+    for (const f of FOLDERS) f.prefixes = f.prefixes.filter(p => p !== '技术');
+    if (!placed) {
+      const tf = FOLDERS.find(f => f.name === defaultFolderName()) || FOLDERS[0];
+      if (tf && !tf.prefixes.includes('工具')) tf.prefixes.push('工具');
+    }
+    if ('技术' in CUSTOM_PREFIX) { delete CUSTOM_PREFIX['技术']; await saveCustoms(); }
+    delete patch.prefixRemove['技术'];
+    rebuildPrefixMap();
+    await saveFolders();
+    try {
+      const rp = await chrome.storage.local.get('recentPrefix');
+      const list = (rp.recentPrefix || []).map(p => p === '技术' ? '工具' : p);
+      await chrome.storage.local.set({ recentPrefix: Array.from(new Set(list)).slice(0, 5) });
+    } catch (e) { /* 无 recent 不影响主流程 */ }
+    await savePatch(patch);
+    await chrome.storage.local.set({ [TECH_RENAME_FLAG]: 1 });
+  } catch (e) { console.warn('技术→工具迁移失败', e); }
+}
+
 // 启动：载入自定义前缀 / 文件夹配置 / 规则补丁 → 迁移旧文件夹名
 // 书签树只读一次：迁移与文件夹缓存共用，冷启动少一趟全树遍历
 let ready = (async () => {
@@ -158,6 +200,7 @@ let ready = (async () => {
       applyRulesPatch(s.rulesPatch);
     }
     await trimLegacyDefaultTags();
+    await normalizeTechTag();
     const tree = await chrome.bookmarks.getTree();
     folderCache = { at: Date.now(), map: mapFolderIdsFromTree(tree) };
     await migrateFolderNames(tree);
