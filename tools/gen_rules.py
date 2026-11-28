@@ -24,14 +24,12 @@ PINNED = {
 }
 
 dom = {k: v for k, v in dom.items() if k not in GENERIC and k not in PINNED}
-# 出厂零预设规则：分类全交给 AI，规则只作为 AI 失败时的用户自建备用。
-# 即使有人误填 domain_rules.json，也不生成内置域名规则。
-dom = {}
 
 HEAD = '''// 规则库（由 gen_rules.py 生成，勿手改；改规则请改脚本或直接编辑本文件的常量）
-// 出厂不含预设规则：分类优先由 AI 判断，规则只在 AI 失败时作备用（用户自建）。
-// 1) DOMAIN_RULES 域名 → [前缀, 名称, 关键词]（出厂为空）
-// 2) KEYWORD_RULES 关键词 → 前缀（出厂为空）
+// 出厂只带 4 个标签（工作/生活/技术/其他 + 兜底 待整理/待删）和 4 条示例规则：
+// 分类优先由 AI 判断，这 4 条规则只作 AI 失败时的离线兜底。
+// 1) DOMAIN_RULES 域名 → [标签, 名称, 关键词]
+// 2) KEYWORD_RULES 关键词 → 标签
 // 3) DEFAULT_FOLDERS 默认四个一级文件夹与标签归属（出厂值，用户可增删）
 // 4) FOLDERS 运行时副本：启动时被 chrome.storage.local.folders 覆盖
 // 改完在 edge://extensions 点"重新加载"生效。
@@ -64,10 +62,12 @@ var BROAD_SITES = ['github.com','docs.qq.com','kdocs.cn','bilibili.com','zhihu.c
   'iqiyi.com','bbs.nga.cn','study.163.com','curseforge.com','softpedia.com',
   'elitepviders.com','sordum.org','doc.bilistudy.com','shipengliang.com','ancient.fenbi.com'];
 
+// 出厂只有 4 个标签：工作 / 生活 / 技术 / 其他（+ 系统兜底 待整理/待删）。
+// 标签全局共用、与文件夹无归属关系，这里列在文件夹下只是保留兼容的初始结构。
 var DEFAULT_FOLDERS = [
-  { name: '工作｜学习', prefixes: ['工作', '办公', '写作', '学习', '邮箱'] },
-  { name: '生活｜娱乐', prefixes: ['影视', '视频', '音乐', '动漫', '阅读', '播客', '游戏', '壁纸', '摄影', '购物', '社交', '资讯'] },
-  { name: '技术｜工具', prefixes: ['AI', 'API', '域名', '服务器', '网络', 'GitHub', '开发', '脚本', '扩展', '软件', '系统', 'Android', '工具', '搜索', '网盘', '图标', '硬件', '论坛', '导航', '笔记'] },
+  { name: '工作｜学习', prefixes: ['工作'] },
+  { name: '生活｜娱乐', prefixes: ['生活'] },
+  { name: '技术｜工具', prefixes: ['技术'] },
   { name: CONST.FALLBACK_FOLDER, prefixes: ['其他', CONST.UNKNOWN_PREFIX, CONST.DUP_PREFIX] }
 ];
 
@@ -173,9 +173,12 @@ function isFormatted(title) {
   return !!(PREFIX_FOLDER[p] || CUSTOM_PREFIX[p]);
 }
 
-// 出厂无关键词规则：分类优先交给 AI，规则只在 AI 失败时作备用（用户自建）。
-// 顺序敏感：先命中先用；用户自建规则由 applyRulesPatch 追加到这个数组之后。
-var KEYWORD_RULES = [];
+// 出厂示例关键词规则（2 条）：AI 失败时的离线兜底；顺序敏感，先命中先用。
+// 用户自建规则由 applyRulesPatch 追加到这个数组之后。
+var KEYWORD_RULES = [
+  { re: /开发|编程|代码|github|gitlab|api|接口|教程|技术/i, prefix: '技术', kw: '技术' },
+  { re: /影视|电影|电视剧|音乐|动漫|游戏|购物|壁纸/i, prefix: '生活', kw: '娱乐' }
+];
 
 var NOISE = /(官网|官方网站|首页|官方站|最新版|免费在线|在线观看|欢迎您|欢迎光临)/g;
 var SUFFIX = /(壁纸|游戏|影视|下载站|导航|论坛|中心|平台|网|站)$/;
@@ -232,4 +235,4 @@ RULES_META.builtinKeywords = KEYWORD_RULES.map(function (r) { return r.re.source
 ''' % json.dumps(dom, ensure_ascii=False, separators=(',', ':'))
 
 open(OUT, 'w', encoding='utf-8').write(HEAD)
-print('写入', OUT, len(HEAD), 'bytes /', len(dom), '个域名（出厂零预设规则，分类走 AI）')
+print('写入', OUT, len(HEAD), 'bytes /', len(dom), '个域名（出厂 4 标签 + 4 条示例规则）')
