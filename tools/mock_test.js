@@ -1050,4 +1050,60 @@ function send(store, msg) {
   await new Promise(r => setTimeout(r, 60));
   eq(JSON.stringify(stg10.data.folders), before10, '重复启动不再改动（幂等）');
 
+  // ── [34] v1.4.2 修复回归
+  console.log('\n[34] 导出/改名/收敛边界修复');
+
+  // ① 重启后导出仍带 prefixRemove（内存 RULES_META 不能只在 savePatch 里同步）
+  const st11 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st11.addFolder('1', t);
+  const stg11 = makeStorage({ rulesPatch: { domainRules: {}, keywordRules: [], domainRemove: [], keywordRemove: [], prefixRemove: { '某旧标签': 1 } } });
+  loadExt(st11, stg11);
+  await new Promise(r => setTimeout(r, 80));
+  const exp11 = (await send(st11, { type: 'rulesExport' })).data;
+  ok(exp11.prefixRemove && exp11.prefixRemove['某旧标签'] === 1, '重启后导出保留 prefixRemove');
+
+  // ② 内置关键词规则改名保留用途词（工具规则的 kw 是「技术」）
+  const st12 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st12.addFolder('1', t);
+  const stg12 = makeStorage({});
+  loadExt(st12, stg12);
+  await new Promise(r => setTimeout(r, 80));
+  await send(st12, { type: 'catRename', old: '工具', name: '编程' });
+  await new Promise(r => setTimeout(r, 60));
+  const kr12 = (stg12.data.rulesPatch.keywordRules || []).filter(x => x.prefix === '编程');
+  ok(kr12.length > 0 && kr12[0].kw === '技术', '内置关键词改名保留用途：' + JSON.stringify(kr12));
+
+  // ③ 文件夹被改名 + 默认标签缺失：收敛时放进兜底文件夹，不能漏
+  const st13 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '我的｜工具', '其他丨归档']) st13.addFolder('1', t);
+  const stg13 = makeStorage({ folders: [
+    { name: '工作｜学习', prefixes: ['工作'] },
+    { name: '生活｜娱乐', prefixes: ['影视'] },
+    { name: '我的｜工具', prefixes: ['AI'] },
+    { name: '其他｜归档', prefixes: ['其他', '待整理', '待删'] }
+  ] });
+  loadExt(st13, stg13);
+  await new Promise(r => setTimeout(r, 100));
+  const tags13 = stg13.data.folders.flatMap(f => f.prefixes);
+  ok(tags13.includes('生活') && tags13.includes('工具'), '文件夹改名时默认标签不漏：' + JSON.stringify(tags13));
+
+  // ④ 原文件夹改名后，删掉的默认标签「加回来」不能消失
+  const st14 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '我的｜工具', '其他丨归档']) st14.addFolder('1', t);
+  const stg14 = makeStorage({ folders: [
+    { name: '工作｜学习', prefixes: ['工作'] },
+    { name: '生活｜娱乐', prefixes: ['生活'] },
+    { name: '我的｜工具', prefixes: ['工具'] },
+    { name: '其他｜归档', prefixes: ['其他', '待整理', '待删'] }
+  ] });
+  loadExt(st14, stg14);
+  await new Promise(r => setTimeout(r, 100));
+  await send(st14, { type: 'catDel', name: '工具' });
+  await new Promise(r => setTimeout(r, 40));
+  const back14 = await send(st14, { type: 'catAdd', name: '工具' });
+  await new Promise(r => setTimeout(r, 60));
+  const cats14 = (await send(st14, { type: 'catList' })).items.map(x => x.name);
+  ok(back14.ok && back14.restored, '加回默认标签成功');
+  ok(cats14.includes('工具'), '加回后确实回到标签池（原文件夹改名也不丢）');
+
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);})().catch(e => { console.error('测试异常', e); process.exit(1); });
