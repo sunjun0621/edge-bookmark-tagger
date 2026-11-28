@@ -266,5 +266,7 @@ function applyRulesPatch(patch) {
 
   RULES_META.domainRemove = domainRemove.slice();
   RULES_META.keywordRemove = keywordRemove.slice();
+  // 停用标签的标记也要同步进内存，否则重启后第一次导出会丢掉 prefixRemove
+  RULES_META.prefixRemove = Object.assign({}, p.prefixRemove || {});
   return { domain: dc, keyword: kc };
 }
