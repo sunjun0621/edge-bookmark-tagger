@@ -40,7 +40,7 @@ var DOMAIN_RULES = %s;
 
 // 内置规则的键值快照：编辑规则时用来区分「内置」与「用户新增」，也用于一键撤销
 // domainRemove / keywordRemove 由 storage.rulesPatch 恢复，决定哪些内置规则被停用
-var RULES_META = { builtinDomains: [], builtinKeywords: [], domainRemove: [], keywordRemove: [] };
+var RULES_META = { builtinDomains: [], builtinKeywords: [], domainRemove: [], keywordRemove: [], prefixRemove: {} };
 
 // 全局文案与默认值：background / popup / options 唯一来源，别处不要再写死
 var CONST = {
