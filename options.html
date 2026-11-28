@@ -278,6 +278,17 @@
   </div>
 
   <div class="block">
+    <div class="block-h">一键整理旧书签</div>
+    <div class="hint" style="margin:0 0 6px">把已有书签也按同样的规则改名为【标签】格式并平铺进「其他｜归档」。只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
+    <div class="row" style="flex-wrap:wrap">
+      <button class="ghost" id="orgPreview">预览将改动什么</button>
+      <button class="primary" id="orgStart" disabled>开始整理</button>
+      <button class="ghost" id="orgStop" style="display:none">停止</button>
+    </div>
+    <div class="out" id="orgOut" style="display:none"></div>
+  </div>
+
+  <div class="block">
     <div class="block-h">检查问题</div>
     <div class="row"><button class="ghost" id="reload">查看文件夹是否齐全</button></div>
     <div class="out" id="folderOut" style="display:none"></div>
