@@ -332,7 +332,37 @@ function toggleCatPop(x, anchor) {
 
     pop.appendChild(hint);
 
-    // 3) 删除
+    // 3) 合并到另一个标签：规则全部迁过去，旧标签消失（旧书签标题不动）
+    const others = CATS.filter(c => c.name !== x.name
+      && c.name !== CONST.UNKNOWN_PREFIX && c.name !== CONST.DUP_PREFIX);
+    if (others.length) {
+      pop.appendChild(el('div', 'p-h', '合并到另一个标签'));
+      const mergeSel = el('select');
+      for (const c of others) {
+        const o = el('option', null, c.name);
+        o.value = c.name;
+        mergeSel.appendChild(o);
+      }
+      const mergeBtn = el('button', 'ghost', '合并');
+      mergeBtn.type = 'button';
+      mergeBtn.addEventListener('click', async () => {
+        const to = mergeSel.value;
+        if (!to) return;
+        const tip = '把「' + x.name + '」合并进「' + to + '」？\n\n它现有的 ' + (x.rules || 0) +
+          ' 条规则会全部迁到「' + to + '」，旧标签消失；已有书签标题不受影响。';
+        if (!confirm(tip)) return;
+        const r = await chrome.runtime.sendMessage({ type: 'catMerge', from: x.name, to });
+        if (!r || !r.ok) { say((r && r.msg) || '合并失败', false); return; }
+        closeCatPop();
+        await refreshAll();
+      });
+      const rowM = el('div', 'p-actions');
+      rowM.appendChild(mergeSel);
+      rowM.appendChild(mergeBtn);
+      pop.appendChild(rowM);
+    }
+
+    // 4) 删除
     const d = el('button', 'p-del', '删除这个标签');
     d.type = 'button';
     d.addEventListener('click', async () => {
@@ -660,6 +690,32 @@ $('ruleReset').addEventListener('click', async () => {
   const r = await chrome.runtime.sendMessage({ type: 'rulesRestore' });
   showOut('impOut', (r && r.msg) || '已恢复初始规则');
   await loadRules();
+});
+
+// ── 规则体检：只读扫描，列出无效/可疑规则 ──────────────
+$('ruleDoctor').addEventListener('click', async () => {
+  const btn = $('ruleDoctor');
+  btn.disabled = true;
+  btn.textContent = '检查中…';
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'rulesDoctor' });
+    if (!r || !r.ok) throw new Error('检查失败');
+    const fs2 = r.findings || [];
+    if (!fs2.length) {
+      showOut('ruleDocOut', '体检通过：没有发现无效或可疑的规则。');
+    } else {
+      const errs = fs2.filter(f => f.level === 'error');
+      const warns = fs2.filter(f => f.level === 'warn');
+      const lines = ['发现 ' + errs.length + ' 个问题、' + warns.length + ' 个提醒：'];
+      for (const f of errs) lines.push('✕ [' + f.where + '] ' + f.key + '\n   ' + f.msg);
+      for (const f of warns) lines.push('！ [' + f.where + '] ' + f.key + '\n   ' + f.msg);
+      showOut('ruleDocOut', lines.join('\n'));
+    }
+  } catch (e) {
+    showOut('ruleDocOut', '检查失败：' + ((e && e.message) || e));
+  }
+  btn.disabled = false;
+  btn.textContent = '检查规则问题';
 });
 
 // ── AI 连通性测试 ──────────────────────────
