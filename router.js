@@ -37,6 +37,10 @@ async function savePatch(p) {
   p.domainRemove = Array.from(new Set(p.domainRemove));
   p.keywordRemove = Array.from(new Set(p.keywordRemove));
   p.prefixRemove = p.prefixRemove || {};
+  // 停用标记同步进 RULES_META，导出规则时才能带上（无损往返）
+  RULES_META.domainRemove = p.domainRemove;
+  RULES_META.keywordRemove = p.keywordRemove;
+  RULES_META.prefixRemove = p.prefixRemove;
   await chrome.storage.local.set({ rulesPatch: p });
   applyRulesPatch(p);
   return p;
@@ -155,7 +159,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     switch (msg.type) {
       case 'preview': {
         const r = await classify(msg.title, msg.url, c);
-        sendResponse({ ok: true, prefix: r.prefix, name: r.name, kw: r.kw, source: r.source, title: titleOf(r) });
+        sendResponse({ ok: true, prefix: r.prefix, name: r.name, kw: r.kw, source: r.source, detail: r.detail || '', title: titleOf(r) });
         return;
       }
       // 面板「AI 填入」：跳过规则，直接让 AI 推荐前缀/名称/关键词/文件夹
@@ -431,7 +435,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           domainRules: Object.assign({}, old.domainRules || {}, patch.domainRules || {}),
           keywordRules: (old.keywordRules || []).concat(patch.keywordRules || []),
           domainRemove: Array.from(new Set((old.domainRemove || []).concat(patch.domainRemove || []))),
-          keywordRemove: Array.from(new Set((old.keywordRemove || []).concat(patch.keywordRemove || [])))
+          keywordRemove: Array.from(new Set((old.keywordRemove || []).concat(patch.keywordRemove || []))),
+          // 无损往返：停用的标签标记也要合并保留，否则导入后重启会复活
+          prefixRemove: Object.assign({}, old.prefixRemove || {}, patch.prefixRemove || {})
         };
         // 重新加回来的规则从删除表里摘掉
         merged.domainRemove = merged.domainRemove.filter(d => !merged.domainRules[d]);
@@ -444,7 +450,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           seen.add(k);
           return true;
         });
-        await chrome.storage.local.set({ rulesPatch: merged });
+        await savePatch(merged);
         const n = applyRulesPatch(merged);
         sendResponse({
           ok: true,
