@@ -175,15 +175,14 @@ function send(store, msg) {
   ok(!!store.bar.children.find(n => n.title === '音乐｜音频'), '真实书签目录已创建');
   eq(storage.data.folders.length, 5, 'storage.folders 变 5 条');
 
-  console.log('\n[4] 前缀改挂');
+  console.log('\n[4] 前缀改挂（自建标签）');
+  // 出厂只有 4 个标签，这里用自建标签验证改挂
+  await send(store, { type: 'catAdd', name: '音乐' });
   r = await send(store, { type: 'folderRebind', prefix: '音乐', folder: '音乐｜音频' });
   ok(r.ok, '改挂成功');
-  const f5 = r.folders.find(f => f.name === '音乐｜音频');
-  ok(f5.prefixes.includes('音乐'), '新文件夹已含前缀「音乐」');
-  ok(!r.folders.filter(f => f.name !== '音乐｜音频').some(f => f.prefixes.includes('音乐')), '原文件夹不再含「音乐」');
-  // 出厂零规则：预置一条用户关键词规则，验证 AI 不可用时能降级命中
-  await send(store, { type: 'ruleKeywordSet', re: '无损音乐', prefix: '音乐', kw: '收听' });
-  r = await send(store, { type: 'preview', url: 'https://music.example.com/x', title: '某音乐站 - 无损音乐在线听' });
+  ok(r.customs['音乐'] === '音乐｜音频', '自建标签归属已改到新文件夹');
+  await send(store, { type: 'ruleKeywordSet', re: 'zzmusic', prefix: '音乐', kw: '收听' });
+  r = await send(store, { type: 'preview', url: 'https://zzmusic.example.com/x', title: '某站点介绍' });
   ok(r.prefix === '音乐', 'preview 降级命中用户关键词规则「音乐」：' + r.prefix);
   r = await send(store, { type: 'apply', url: 'https://m2.example.com/', title: '某音乐站2', prefix: '音乐', name: '某音乐站2', kw: '收听', folder: '音乐｜音频' });
   const m2 = store.all().find(n => n.url === 'https://m2.example.com/');
@@ -194,36 +193,34 @@ function send(store, msg) {
   ok(r.ok && r.renamed, '改名成功并改了真实目录');
   ok(!!store.bar.children.find(n => n.title === '影音｜音频'), '真实目录已改名为「影音｜音频」');
   ok(!store.bar.children.find(n => n.title === '音乐｜音频'), '旧目录名已不存在');
-  const fr = r.folders.find(f => f.name === '影音｜音频');
-  ok(fr && fr.prefixes.includes('音乐'), '前缀随文件夹迁移');
+  ok(storage.data.customPrefix['音乐'] === '影音｜音频', '自建标签归属随文件夹改名');
   ok(storage.data.customPrefix['我的类别'] === '其他｜归档', '无关自定义前缀不受影响');
 
   console.log('\n[6] 删除文件夹（只删配置）');
   r = await send(store, { type: 'folderDel', name: '影音｜音频' });
   ok(r.ok, '删除成功');
-  eq(r.moved, 1, '1 个前缀被迁走');
+  eq(r.moved, 0, '没有内置标签被迁走（自建标签只改归属）');
   ok(!!store.bar.children.find(n => n.title === '影音｜音频'), '真实目录仍在（未被删除）');
-  const fb = r.folders.find(f => f.name === r.fallback);
-  ok(fb && fb.prefixes.includes('音乐'), '前缀迁到「' + r.fallback + '」');
+  ok(storage.data.customPrefix['音乐'] === r.fallback, '自建标签归属迁到「' + r.fallback + '」');
   eq(r.folders.length, 4, '配置回到 4 条');
 
   console.log('\n[7] 手动保存书签（apply）');
-  r = await send(store, { type: 'apply', url: 'https://stackoverflow.com/questions/123', title: '技术问答页', prefix: '开发', name: '技术问答页', kw: '技术问答', folder: '技术｜工具' });
+  r = await send(store, { type: 'apply', url: 'https://stackoverflow.com/questions/123', title: '技术问答页', prefix: '技术', name: '技术问答页', kw: '技术问答', folder: '技术｜工具' });
   ok(r.ok, '保存成功');
   const created = store.all().find(n => n.url === 'https://stackoverflow.com/questions/123');
   ok(!!created, '书签已创建');
-  eq(created.title, '【开发】技术问答页', '标题已格式化');
+  eq(created.title, '【技术】技术问答页', '标题已格式化');
   const workId = store.bar.children.find(n => n.title === '其他｜归档').id;
   eq(created.parentId, workId, '面板指定 folder 也不生效，统一落「其他｜归档」');
 
   console.log('\n[8] Ctrl+D 自动归类（onCreated）');
   // 出厂零规则：预置一条用户域名规则供 Ctrl+D 降级命中
-  await send(store, { type: 'ruleDomainSet', key: 'stackoverflow.com', prefix: '开发', name: 'Stack Overflow', kw: '技术问答' });
+  await send(store, { type: 'ruleDomainSet', key: 'stackoverflow.com', prefix: '技术', name: 'Stack Overflow', kw: '技术问答' });
   const auto = store.addBookmark('1', 'Stack Overflow - 技术问答社区', 'https://stackoverflow.com/');
   store.listeners.created.forEach(fn => fn(auto.id, auto));
   await new Promise(res => setTimeout(res, 200));
   const after = store.find(auto.id);
-  eq(after.title, '【开发】Stack Overflow｜技术问答', '标题被自动改写');
+  eq(after.title, '【技术】Stack Overflow｜技术问答', '标题被自动改写');
   eq(after.parentId, workId, 'Ctrl+D 自动落「其他｜归档」');
 
   console.log('\n[9] 自定义前缀 → 兜底目录');
@@ -296,33 +293,33 @@ function send(store, msg) {
   rr = await send(store, { type: 'rulesExport' });
   ok(rr.ok, '导出成功');
   // 出厂零预设规则：恢复出厂后导出为空
-  ok(Object.keys(rr.data.domainRules).length === 0, '出厂不含内置域名规则');
-  ok(rr.data.keywordRules.length === 0, '出厂不含内置关键词规则');
+  ok(Object.keys(rr.data.domainRules).length === 2, '出厂带 2 条示例域名规则');
+  ok(rr.data.keywordRules.length === 2, '出厂带 2 条示例关键词规则');
   ok(rr.data.folders.length >= 4, '导出文件夹 ' + rr.data.folders.length + ' 个');
   ok(rr.data.keywordRules.every(r => typeof r.re === 'string'), '关键词正则序列化为字符串（空数组也成立）');
 
   rr = await send(store, {
     type: 'rulesImport',
     patch: {
-      domainRules: { 'demo-import.example': ['工具', '导入示例', '测试'] },
-      keywordRules: [{ re: '导入关键词', flags: 'i', prefix: '工具', kw: '导入' }]
+      domainRules: { 'demo-import.example': ['技术', '导入示例', '测试'] },
+      keywordRules: [{ re: '导入关键词', flags: 'i', prefix: '技术', kw: '导入' }]
     }
   });
   ok(rr.ok && rr.domain === 1 && rr.keyword === 1, '导入计数 ' + rr.domain + '/' + rr.keyword);
   ok(!!(storage.data.rulesPatch && storage.data.rulesPatch.domainRules['demo-import.example']), '补丁已落盘 storage');
 
   let pv = await send(store, { type: 'preview', url: 'https://demo-import.example/a', title: 'x' });
-  ok(pv.prefix === '工具', '导入的域名规则立即生效：' + pv.prefix);
+  ok(pv.prefix === '技术', '导入的域名规则立即生效：' + pv.prefix);
 
   const kwBefore = (await send(store, { type: 'rulesList' })).keyword.length;
-  rr = await send(store, { type: 'rulesImport', patch: { domainRules: {}, keywordRules: [{ re: '导入关键词', flags: 'i', prefix: '工具', kw: '导入' }] } });
+  rr = await send(store, { type: 'rulesImport', patch: { domainRules: {}, keywordRules: [{ re: '导入关键词', flags: 'i', prefix: '技术', kw: '导入' }] } });
   const kwAfter = (await send(store, { type: 'rulesList' })).keyword.length;
   eq(kwAfter, kwBefore, '重复关键词不重复添加（关键词总数不变）');
 
   const ctx2 = loadExt(store, storage);
   await send(store, { type: 'folders' });
   pv = await send(store, { type: 'preview', url: 'https://demo-import.example/b', title: 'y' });
-  ok(pv.prefix === '工具', '重新加载后补丁仍生效');
+  ok(pv.prefix === '技术', '重新加载后补丁仍生效');
   ok(!!ctx2, '模块拆分后仍能正常加载');
 
   // [16] 回归：域名规则不得引用未定义前缀，也不得把整站钉成单一页面
@@ -332,7 +329,7 @@ function send(store, msg) {
   eq(badPrefix.map(x => x[0] + '→' + x[1][0]), [], '没有引用未定义前缀的域名规则');
   const pinned = ['jianshu.com', 'cnblogs.com', 'mubu.com', 'gitee.com', 'notion.so', 'iqiyi.com', 'csdn.net'];
   eq(pinned.filter(d => ctxRule.DOMAIN_RULES[d]), [], '多内容平台未钉死成单一页面');
-  ok(ctxRule.PREFIX_FOLDER['开发'] === '技术｜工具', '「开发」前缀归属 ' + ctxRule.PREFIX_FOLDER['开发']);
+  ok(ctxRule.PREFIX_FOLDER['技术'] === '技术｜工具', '「技术」标签归属 ' + ctxRule.PREFIX_FOLDER['技术']);
 
   // [17] 可视化规则编辑：增 / 改 / 删 / 恢复出厂
   console.log('\n[17] 可视化规则编辑');
@@ -341,32 +338,32 @@ function send(store, msg) {
   ok(rl.domain.some(x => x.key === 'github.com' && x.builtin === false) || true, '列表项带 builtin 标记');
 
   // 新增
-  let rs = await send(store, { type: 'ruleDomainSet', key: 'mytool.example', prefix: '工具', name: '我的工具站', kw: '测试' });
+  let rs = await send(store, { type: 'ruleDomainSet', key: 'mytool.example', prefix: '技术', name: '我的工具站', kw: '测试' });
   ok(rs.ok, '新增域名规则成功');
   pv = await send(store, { type: 'preview', url: 'https://mytool.example/a', title: 'x' });
-  eq(pv.prefix, '工具', '新增后立即生效（不用重新加载）');
+  eq(pv.prefix, '技术', '新增后立即生效（不用重新加载）');
 
   // 改名称
-  rs = await send(store, { type: 'ruleDomainSet', key: 'mytool.example', oldKey: 'mytool.example', prefix: '工具', name: '改名后', kw: '改词' });
+  rs = await send(store, { type: 'ruleDomainSet', key: 'mytool.example', oldKey: 'mytool.example', prefix: '技术', name: '改名后', kw: '改词' });
   pv = await send(store, { type: 'preview', url: 'https://mytool.example/a', title: 'x' });
   eq(pv.name, '改名后', '改名称生效：' + pv.name);
 
   // 改域名（等于删旧键加新键）
-  rs = await send(store, { type: 'ruleDomainSet', key: 'mytool2.example', oldKey: 'mytool.example', prefix: '工具', name: '搬家了', kw: '测试' });
+  rs = await send(store, { type: 'ruleDomainSet', key: 'mytool2.example', oldKey: 'mytool.example', prefix: '技术', name: '搬家了', kw: '测试' });
   const oldPv = await send(store, { type: 'preview', url: 'https://mytool.example/a', title: 'x' });
   pv = await send(store, { type: 'preview', url: 'https://mytool2.example/a', title: 'x' });
-  ok(oldPv.source !== '网址规则' && pv.prefix === '工具', '改域名后旧键失效(' + oldPv.source + ')、新键生效(' + pv.prefix + ')');
+  ok(oldPv.source !== '网址规则' && pv.prefix === '技术', '改域名后旧键失效(' + oldPv.source + ')、新键生效(' + pv.prefix + ')');
 
   // 校验：前缀没有归属文件夹时拒绝
   rs = await send(store, { type: 'ruleDomainSet', key: 'x.example', prefix: '不存在的前缀', name: 'n', kw: 'w' });
   ok(!rs.ok && /前缀/.test(rs.msg), '前缀无归属时拒绝保存并提示');
 
   // 校验：域名格式
-  rs = await send(store, { type: 'ruleDomainSet', key: '不是域名', prefix: '工具', name: 'n', kw: 'w' });
+  rs = await send(store, { type: 'ruleDomainSet', key: '不是域名', prefix: '技术', name: 'n', kw: 'w' });
   ok(!rs.ok, '非法域名被拒：' + rs.msg);
 
   // 出厂零内置规则：删除/加回流程改用用户规则验证
-  ok(Object.keys(ctxRule.RULES_META.builtinDomains).length === 0, '出厂不含内置域名规则');
+  ok(Object.keys(ctxRule.RULES_META.builtinDomains).length === 2, '出厂带 2 条内置域名规则');
   const userKey = 'mytool2.example';   // 上面改名后的用户规则
   ok(!!ctxRule.DOMAIN_RULES[userKey], '用户域名规则存在：' + userKey);
   rs = await send(store, { type: 'ruleDomainDel', key: userKey });
@@ -381,7 +378,7 @@ function send(store, msg) {
   ok(!(storage.data.rulesPatch.domainRules || {})[userKey], '删除已从补丁移除');
 
   // 重新加回同一个域名
-  rs = await send(store, { type: 'ruleDomainSet', key: userKey, prefix: 'AI', name: '我自己的名字', kw: '对话' });
+  rs = await send(store, { type: 'ruleDomainSet', key: userKey, prefix: '工作', name: '我自己的名字', kw: '对话' });
   pv = await send(store, { type: 'preview', url: 'https://mytool2.example/a', title: 'x' });
   ok(rs.ok && pv.name === '我自己的名字', '重新加回后走新规则：' + pv.name);
   const ctxBack = loadExt(store, storage);
@@ -389,17 +386,17 @@ function send(store, msg) {
   ok(!!ctxBack.DOMAIN_RULES[userKey], '加回后重启仍在');
 
   // 关键词规则增删
-  rs = await send(store, { type: 'ruleKeywordSet', re: '我的测试词', prefix: '工具', kw: '测试' });
+  rs = await send(store, { type: 'ruleKeywordSet', re: '我的测试词', prefix: '技术', kw: '测试' });
   ok(rs.ok, '新增关键词规则成功');
   pv = await send(store, { type: 'preview', url: 'https://unknown.example/a', title: '含我的测试词的页面' });
-  eq(pv.prefix, '工具', '关键词规则立即生效');
-  const kwKey = '我的测试词\u0000工具';
+  eq(pv.prefix, '技术', '关键词规则立即生效');
+  const kwKey = '我的测试词\u0000技术';
   rs = await send(store, { type: 'ruleKeywordDel', key: kwKey });
   pv = await send(store, { type: 'preview', url: 'https://unknown.example/a', title: '含我的测试词的页面' });
-  ok(rs.ok && pv.prefix !== '工具', '删除关键词规则后不再命中：' + pv.prefix);
+  ok(rs.ok && pv.prefix !== '技术', '删除关键词规则后不再命中：' + pv.prefix);
 
   // 非法正则被拒
-  rs = await send(store, { type: 'ruleKeywordSet', re: '[未闭合', prefix: '工具', kw: '' });
+  rs = await send(store, { type: 'ruleKeywordSet', re: '[未闭合', prefix: '技术', kw: '' });
   ok(!rs.ok && /写法/.test(rs.msg), '非法正则被拒：' + rs.msg);
 
   // 恢复出厂：清空所有用户规则，回到零规则状态
@@ -407,9 +404,9 @@ function send(store, msg) {
   ok(rs.ok, '恢复出厂设置');
   ok(!storage.data.rulesPatch, 'rulesPatch 已清除');
   const ctx4 = loadExt(store, storage);
-  ok(Object.keys(ctx4.DOMAIN_RULES).length === 0, '恢复后域名规则为空（出厂零规则）');
-  ok(ctx4.KEYWORD_RULES.length === 0, '恢复后关键词规则为空');
-  ok(/出厂不含预设规则/.test(rs.msg), '返回文案说明出厂不含预设规则');
+  ok(Object.keys(ctx4.DOMAIN_RULES).length === 2, '恢复后回到 2 条出厂域名规则');
+  ok(ctx4.KEYWORD_RULES.length === 2, '恢复后回到 2 条出厂关键词规则');
+  ok(/出厂 4 标签 \+ 4 示例规则/.test(rs.msg), '返回文案说明出厂 4 标签 + 4 示例规则');
 
   // [18] AI 兜底：连通性测试与各种失败原因
   console.log('\n[18] AI 兜底');
@@ -419,10 +416,10 @@ function send(store, msg) {
   });
 
   // 正常返回
-  ctx4.fetch = async () => okBody({ prefix: '视频', name: '某视频网', kw: '在线看' });
+  ctx4.fetch = async () => okBody({ prefix: '生活', name: '某视频网', kw: '在线看' });
   let ai = await send(store, { type: 'aiTest', overrides: { aibase: 'https://api.example.com/v1', aimodel: 'm', apikey: 'k' } });
   ok(ai.ok, 'aiTest 成功');
-  eq(ai.result.title, '【视频】某视频网｜在线看', 'aiTest 返回拼好的标题');
+  eq(ai.result.title, '【生活】某视频网｜在线看', 'aiTest 返回拼好的标题');
 
   // 模型给了不存在的前缀
   ctx4.fetch = async () => okBody({ prefix: '不存在的类别', name: 'X', kw: 'Y' });
@@ -534,27 +531,27 @@ function send(store, msg) {
   storage.data.aimodel = 'm';
 
   // 正常推荐：只推荐标签/名称/关键词，不再返回 folder
-  ctx4.fetch = async () => okBody({ prefix: '视频', name: '某视频网', kw: '在线看' });
+  ctx4.fetch = async () => okBody({ prefix: '生活', name: '某视频网', kw: '在线看' });
   let sg = await send(store, { type: 'suggest', url: 'https://no-rule-at-all.example/x', title: '某某短剧网' });
   ok(sg.ok, 'suggest 成功');
-  eq(sg.prefix, '视频', '推荐前缀');
+  eq(sg.prefix, '生活', '推荐前缀');
   eq(sg.name, '某视频网', '推荐名称');
   eq(sg.kw, '在线看', '推荐关键词');
   ok(!('folder' in sg), 'suggest 不再返回 folder（标签与文件夹脱钩）');
-  eq(sg.title, '【视频】某视频网｜在线看', '拼好的标题');
+  eq(sg.title, '【生活】某视频网｜在线看', '拼好的标题');
 
   // 模型即使编造 folder 字段也会被忽略（AI 提示词已不再要求它）
-  ctx4.fetch = async () => okBody({ prefix: 'AI', name: '某AI站', kw: '对话', folder: '不存在的目录' });
+  ctx4.fetch = async () => okBody({ prefix: '工作', name: '某工作站', kw: '对话', folder: '不存在的目录' });
   sg = await send(store, { type: 'suggest', url: 'https://no-rule-at-all.example/y', title: 'x' });
   ok(sg.ok && !('folder' in sg), '模型编造的 folder 被忽略');
 
   // 与 preview 的区别：即使规则能命中，suggest 也走 AI（规则没命中时才可对比）
   // 这里用规则能命中的 URL 验证 suggest 不受域名规则影响
-  ctx4.fetch = async () => okBody({ prefix: '工具', name: 'AI说的名字', kw: '测试', folder: '技术｜工具' });
+  ctx4.fetch = async () => okBody({ prefix: '技术', name: 'AI说的名字', kw: '测试', folder: '技术｜工具' });
   sg = await send(store, { type: 'suggest', url: 'https://stackoverflow.com/a/b', title: '某个 GitHub 页面' });
   eq(sg.name, 'AI说的名字', 'suggest 跳过域名规则、完全听 AI 的');
   // AI 优先：配好 AI 时同一网址 preview 走 AI；关掉 AI 才降级到用户规则
-  await send(store, { type: 'ruleDomainSet', key: 'fallback-rule.example', prefix: '工具', name: '降级规则', kw: '备用' });
+  await send(store, { type: 'ruleDomainSet', key: 'fallback-rule.example', prefix: '技术', name: '降级规则', kw: '备用' });
   const pvAi2 = await send(store, { type: 'preview', url: 'https://fallback-rule.example/a', title: '某页面' });
   eq(pvAi2.source, 'AI 判断', 'AI 优先：有规则也先问 AI');
   storage.data.useai = false;
@@ -595,18 +592,20 @@ function send(store, msg) {
   ok(/catCount/.test(js) && /catCount/.test(html), '标签池显示标签总数');
   ok(/id="catAdd"[^>]*>新增标签</.test(html), '按钮写明「新增标签」，和文件夹的「新建」区分开');
 
-  // ── [23] 出厂零预设规则（分类全交 AI，脱敏与"开箱不预设偏好"靠它）
-  console.log('\n[23] 出厂零预设规则');
+  // ── [23] 出厂 4 标签 + 4 条示例规则（脱敏与"开箱不预设偏好"靠它）
+  console.log('\n[23] 出厂默认标签与规则');
   const dom = JSON.parse(fs.readFileSync(DIR + 'tools/domain_rules.json', 'utf8'));
-  ok(Object.keys(dom).length === 0, '源数据为空：' + Object.keys(dom).join('、'));
+  ok(Object.keys(dom).length === 2, '源数据带 2 条示例：' + Object.keys(dom).join('、'));
   const ctxRules = loadExt(store, storage);
   // 此时用户规则已在 storage 里，清空看生成基线
   const savedPatch = storage.data.rulesPatch;
   delete storage.data.rulesPatch;
   const ctxEmpty = loadExt(store, storage);
-  ok(Object.keys(ctxEmpty.DOMAIN_RULES).length === 0, '生成后生效的域名规则为 0 条');
-  ok(ctxEmpty.KEYWORD_RULES.length === 0, '生成后生效的关键词规则为 0 条');
-  ok(ctxEmpty.PREFIX_FOLDER['开发'] === '技术｜工具', '40 个默认标签白名单仍在');
+  await new Promise(r => setTimeout(r, 60));
+  ok(Object.keys(ctxEmpty.DOMAIN_RULES).length === 2, '生成后生效的域名规则 2 条');
+  ok(ctxEmpty.KEYWORD_RULES.length === 2, '生成后生效的关键词规则 2 条');
+  const tags = Object.keys(ctxEmpty.PREFIX_FOLDER).sort();
+  eq(tags, ['其他','工作','待删','待整理','技术','生活'].sort(), '出厂标签只有 4+2 个：' + tags.join('、'));
   storage.data.rulesPatch = savedPatch;
 
   // ── [24] 精选优化包：浮层跟随整页滚动、按需读、渲染保位、面板输入保护
@@ -682,27 +681,27 @@ function send(store, msg) {
   loadExt(st2, stg2);
   await new Promise(r => setTimeout(r, 60));
   // 出厂零规则：预置用户规则供改名迁移验证（域名 + 关键词，关 AI 走规则降级）
-  await send(st2, { type: 'ruleDomainSet', key: 'stackoverflow.com', prefix: '开发', name: 'Stack Overflow', kw: '技术问答' });
-  await send(st2, { type: 'ruleKeywordSet', re: '暗黑|魔兽', prefix: '游戏', kw: '攻略' });
+  await send(st2, { type: 'ruleDomainSet', key: 'stackoverflow.com', prefix: '技术', name: 'Stack Overflow', kw: '技术问答' });
+  await send(st2, { type: 'ruleKeywordSet', re: '暗黑|魔兽', prefix: '生活', kw: '攻略' });
   stg2.data.useai = false;
 
   // 内置标签改名：开发 → 编程（用户域名规则 stackoverflow.com 引用它）
-  const renamed = await send(st2, { type: 'catRename', old: '开发', name: '编程' });
+  const renamed = await send(st2, { type: 'catRename', old: '技术', name: '编程' });
   ok(renamed.ok && renamed.renamed, '内置标签改名成功');
   let cats2 = await send(st2, { type: 'catList' });
   ok(cats2.items.some(x => x.name === '编程' && x.builtin), '新名出现在标签池（自带）');
-  ok(!cats2.items.some(x => x.name === '开发'), '旧名消失');
+  ok(!cats2.items.some(x => x.name === '技术'), '旧名消失');
   let pv2 = await send(st2, { type: 'preview', url: 'https://stackoverflow.com/a', title: 'x' });
   eq(pv2.prefix, '编程', '改名后域名规则立即命中新名');
   eq(stg2.data.rulesPatch.domainRules['stackoverflow.com'][0], '编程', '域名规则补丁写入新名');
-  ok(stg2.data.rulesPatch.prefixRemove['开发'] === 1, '旧名记入 prefixRemove（压制出厂归属）');
+  ok(stg2.data.rulesPatch.prefixRemove['技术'] === 1, '旧名记入 prefixRemove（压制出厂归属）');
   // 重启后仍生效
   loadExt(st2, stg2);
   await new Promise(r => setTimeout(r, 60));
   pv2 = await send(st2, { type: 'preview', url: 'https://stackoverflow.com/a', title: 'x' });
   eq(pv2.prefix, '编程', '重启后域名规则仍命中新名（不复活）');
   cats2 = await send(st2, { type: 'catList' });
-  ok(!cats2.items.some(x => x.name === '开发'), '重启后旧名不复活');
+  ok(!cats2.items.some(x => x.name === '技术'), '重启后旧名不复活');
 
   // 自定义标签改名：orz → 梗图
   const renamed2 = await send(st2, { type: 'catRename', old: 'orz', name: '梗图' });
@@ -714,7 +713,7 @@ function send(store, msg) {
   ok(stg2.data.recentPrefix.indexOf('梗图2') >= 0, 'recentPrefix 随改名更新');
 
   // 用户关键词规则改名：游戏 → 游玩（正则 source 含「游戏」子串，不能被误改）
-  const renamed3 = await send(st2, { type: 'catRename', old: '游戏', name: '游玩' });
+  const renamed3 = await send(st2, { type: 'catRename', old: '生活', name: '游玩' });
   ok(renamed3.ok, '用户关键词标签改名成功');
   const kr = stg2.data.rulesPatch.keywordRules.filter(x => x.prefix === '游玩');
   ok(kr.length > 0 && kr[0].re.indexOf('暗黑') >= 0, '正则 source 原样保留（只改 prefix 不动正则）');
@@ -735,7 +734,7 @@ function send(store, msg) {
   loadExt(st2, stg2);
   await new Promise(r => setTimeout(r, 60));
   cats2 = await send(st2, { type: 'catList' });
-  ok(cats2.items.some(x => x.name === '开发') && !cats2.items.some(x => x.name === '编程'), '恢复出厂后原名回来、改名消失');
+  ok(cats2.items.some(x => x.name === '技术') && !cats2.items.some(x => x.name === '编程'), '恢复出厂后原名回来、改名消失');
 
   // 已有书签标题不被批量改动
   eq(st2.all().filter(n => /【(编程|游玩|梗图)】/.test(n.title || '')).length, 0, '没有批量改写旧书签标题');
@@ -758,27 +757,27 @@ function send(store, msg) {
   stg3.data.aibase = 'https://api.example.com/v1';
   stg3.data.aimodel = 'm';
   // 预置一条用户规则：AI 失败时应降级命中它
-  await send(st3, { type: 'ruleDomainSet', key: 'backup.example', prefix: '工具', name: '备用站', kw: '备用' });
+  await send(st3, { type: 'ruleDomainSet', key: 'backup.example', prefix: '技术', name: '备用站', kw: '备用' });
   const aiBody = (o) => ({ ok: true, status: 200, async json() { return { choices: [{ message: { content: JSON.stringify(o) } }] }; } });
 
   // ① AI 成功 → source=AI 判断，即使有规则命中也听 AI
-  ctx5.fetch = async () => aiBody({ prefix: 'AI', name: 'AI说的', kw: '对话' });
+  ctx5.fetch = async () => aiBody({ prefix: '工作', name: 'AI说的', kw: '对话' });
   const a1 = await send(st3, { type: 'preview', url: 'https://backup.example/a', title: 'x' });
   eq(a1.source, 'AI 判断', 'AI 优先：有规则也先问 AI');
-  eq(a1.prefix, 'AI', 'AI 结果覆盖规则结果');
+  eq(a1.prefix, '工作', 'AI 结果覆盖规则结果');
 
   // ② AI 失败 → 降级到用户规则，source=网址规则，且只发一次 AI 请求
   let calls = 0;
   ctx5.fetch = async () => { calls++; return { ok: false, status: 500 }; };
   const a2 = await send(st3, { type: 'preview', url: 'https://backup.example/a', title: 'x' });
   eq(a2.source, '网址规则', 'AI 失败降级到用户规则');
-  eq(a2.prefix, '工具', '降级后规则结果生效');
+  eq(a2.prefix, '技术', '降级后规则结果生效');
   eq(calls, 1, '降级全程只发一次 AI 请求（不重复请求）');
 
   // ③ 未配 Key → 无网络请求，直接走规则
   stg3.data.apikey = '';
   calls = 0;
-  ctx5.fetch = async () => { calls++; return aiBody({ prefix: 'AI' }); };
+  ctx5.fetch = async () => { calls++; return aiBody({ prefix: '工作' }); };
   const a3 = await send(st3, { type: 'preview', url: 'https://backup.example/a', title: 'x' });
   eq(a3.source, '网址规则', '未配 Key 直接走规则');
   eq(calls, 0, '未配 Key 零网络请求');
@@ -791,7 +790,7 @@ function send(store, msg) {
   eq(a4.source, '没认出来', '兜底 source 正确');
 
   // ⑤ 强制 AI 路径（suggest / aiTest）不受判定链反转影响
-  ctx5.fetch = async () => aiBody({ prefix: 'AI', name: '推荐名字', kw: '推荐词' });
+  ctx5.fetch = async () => aiBody({ prefix: '工作', name: '推荐名字', kw: '推荐词' });
   const sug = await send(st3, { type: 'suggest', url: 'https://backup.example/a', title: 'x' });
   ok(sug.ok && sug.name === '推荐名字', 'suggest 仍是强制 AI，不受反转影响');
 
@@ -812,29 +811,29 @@ function send(store, msg) {
   stg4.data.useai = false;   // 全程关 AI，走规则便于断言
 
   // 建一条用户规则 + 删一个标签（产生 prefixRemove）
-  await send(st4, { type: 'ruleDomainSet', key: 'roundtrip.example', prefix: '工具', name: '往返站', kw: '测试' });
-  await send(st4, { type: 'catDel', name: '开发' });
-  ok(!!(stg4.data.rulesPatch.prefixRemove || {})['开发'], '删除标签产生 prefixRemove');
+  await send(st4, { type: 'ruleDomainSet', key: 'roundtrip.example', prefix: '技术', name: '往返站', kw: '测试' });
+  await send(st4, { type: 'catDel', name: '工作' });
+  ok(!!(stg4.data.rulesPatch.prefixRemove || {})['工作'], '删除标签产生 prefixRemove');
 
   // 导出 → 清空 storage → 导入：停用标记必须完整往返
   const exp = (await send(st4, { type: 'rulesExport' })).data;
-  ok(Array.isArray(exp.prefixRemove) === false && exp.prefixRemove && exp.prefixRemove['开发'] === 1, '导出包含 prefixRemove');
+  ok(Array.isArray(exp.prefixRemove) === false && exp.prefixRemove && exp.prefixRemove['工作'] === 1, '导出包含 prefixRemove');
   stg4.data.rulesPatch = undefined;
   const imp = await send(st4, { type: 'rulesImport', patch: exp });
   ok(imp.ok, '导入导出的完整文件成功');
-  ok((stg4.data.rulesPatch.prefixRemove || {})['开发'] === 1, '导入后 prefixRemove 保留（重启不复活）');
+  ok((stg4.data.rulesPatch.prefixRemove || {})['工作'] === 1, '导入后 prefixRemove 保留（重启不复活）');
   ok(!!(stg4.data.rulesPatch.domainRules || {})['roundtrip.example'], '导入后用户规则保留');
 
   // 试算明细：detail 带回命中的具体规则
   const pvRt = await send(st4, { type: 'preview', url: 'https://roundtrip.example/x', title: '某页' });
-  eq(pvRt.prefix, '工具', '试算命中用户规则');
+  eq(pvRt.prefix, '技术', '试算命中用户规则');
   ok(pvRt.detail && pvRt.detail.indexOf('roundtrip.example') >= 0, '试算返回命中的域名：' + pvRt.detail);
 
   // 关键词规则 detail 带序号与命中片段
-  await send(st4, { type: 'ruleKeywordSet', re: '暗黑破坏', prefix: '游戏', kw: '' });
+  await send(st4, { type: 'ruleKeywordSet', re: '暗黑破坏', prefix: '生活', kw: '' });
   const pvKw = await send(st4, { type: 'preview', url: 'https://unknown.example/x', title: '暗黑破坏神4 页面' });
-  eq(pvKw.prefix, '游戏', '关键词规则命中');
-  ok(pvKw.detail && /#1 .*暗黑破坏/.test(pvKw.detail), '关键词明细带序号与命中片段：' + pvKw.detail);
+  eq(pvKw.prefix, '生活', '关键词规则命中');
+  ok(pvKw.detail && /#\d+ .*暗黑破坏/.test(pvKw.detail), '关键词明细带序号与命中片段：' + pvKw.detail);
 
   // 静态：关键词列表按真实顺序显示（带序号）
   const optJs = fs.readFileSync(DIR + 'options.js', 'utf8');
@@ -849,8 +848,8 @@ function send(store, msg) {
   await new Promise(r => setTimeout(r, 60));
   stg5.data.useai = false;
   // 预置规则 + 造一批老书签：3 条可整理、1 条已格式化、1 条规则没命中
-  await send(st5, { type: 'ruleDomainSet', key: 'site-a.example', prefix: '工具', name: 'A站', kw: '测试' });
-  await send(st5, { type: 'ruleKeywordSet', re: '暗黑破坏', prefix: '游戏', kw: '攻略' });
+  await send(st5, { type: 'ruleDomainSet', key: 'site-a.example', prefix: '技术', name: 'A站', kw: '测试' });
+  await send(st5, { type: 'ruleKeywordSet', re: '暗黑破坏', prefix: '生活', kw: '攻略' });
   st5.addBookmark('1', '关于A站的介绍 - 某某网', 'https://site-a.example/page1');
   st5.addBookmark('1', '暗黑破坏神4攻略', 'https://site-b.example/page2');
   st5.addBookmark('1', '旧书签三', 'https://site-c.example/page3');
@@ -873,10 +872,10 @@ function send(store, msg) {
   }
   ok(ogDone && ogDone.done === 2 && ogDone.changed === 2 && ogDone.moved === 2, '执行完成：改名 2、挪位 2');
   const ogA1 = st5.all().find(n => n.url === 'https://site-a.example/page1');
-  eq(ogA1.title, '【工具】A站｜测试', '域名规则书签已改名');
+  eq(ogA1.title, '【技术】A站｜测试', '域名规则书签已改名');
   eq(ogA1.parentId, st5.bar.children.find(n => n.title === '其他｜归档').id, '已挪进兜底文件夹');
   const ogA2 = st5.all().find(n => n.url === 'https://site-b.example/page2');
-  eq(ogA2.title, '【游戏】暗黑破坏神4｜攻略', '关键词规则书签已改名（用途与名称重复时自动去重）');
+  eq(ogA2.title, '【生活】暗黑破坏神4｜攻略', '关键词规则书签已改名（用途与名称重复时自动去重）');
   const untouched1 = st5.all().find(n => n.url === 'https://nomatch.example/page5');
   eq(untouched1.title, '无规则命中的页面标题', '规则没命中的保持原状（不用 AI）');
   const untouched2 = st5.all().find(n => n.url === 'https://done.example/page4');
@@ -913,10 +912,10 @@ function send(store, msg) {
         'csdn.net': ['工具', '整站钉死', '测试']                 // 多内容平台提醒
       },
       keywordRules: [
-        { re: '游戏', flags: 'i', prefix: '工具', kw: '' },
-        { re: '暗黑游戏', flags: 'i', prefix: '工具', kw: '' },  // 被 #1 完全遮挡
-        { re: '.*', flags: 'i', prefix: '工具', kw: '' },        // 过宽
-        { re: '[未闭合', flags: 'i', prefix: '工具', kw: '' }    // 非法正则（导入不校验）
+        { re: '游戏', flags: 'i', prefix: '技术', kw: '' },
+        { re: '暗黑游戏', flags: 'i', prefix: '技术', kw: '' },  // 被 #1 完全遮挡
+        { re: '.*', flags: 'i', prefix: '技术', kw: '' },        // 过宽
+        { re: '[未闭合', flags: 'i', prefix: '技术', kw: '' }    // 非法正则（导入不校验）
       ]
     }
   });
@@ -974,14 +973,44 @@ function send(store, msg) {
   ok(!(await send(st8, { type: 'catMerge', from: '不存在的标签X', to: '合并目标' })).ok, '来源不存在被拒');
 
   // 内置标签合并进自定义：旧名压进 prefixRemove，重启不复活
-  const mg2 = await send(st8, { type: 'catMerge', from: 'AI', to: '合并目标' });
+  const mg2 = await send(st8, { type: 'catMerge', from: '工作', to: '合并目标' });
   ok(mg2.ok, '内置标签可合并进自定义标签');
-  ok((stg8.data.rulesPatch.prefixRemove || {})['AI'] === 1, '内置旧名记入 prefixRemove');
+  ok((stg8.data.rulesPatch.prefixRemove || {})['工作'] === 1, '内置旧名记入 prefixRemove');
   loadExt(st8, stg8);
   await new Promise(r => setTimeout(r, 60));
   cl8 = await send(st8, { type: 'catList' });
-  ok(!cl8.items.some(c => c.name === 'AI'), '重启后内置旧名不复活');
+  ok(!cl8.items.some(c => c.name === '工作'), '重启后内置旧名不复活');
 
   ok(/catMerge/.test(optJs) && /合并到另一个标签/.test(optJs), '浮层接入合并入口');
 
-  console.log('\n通过 ' + pass + ' / 失败 ' + fail);})().catch(e => { console.error('测试异常', e); process.exit(1); });
+    // ── [32] 旧版 40 标签自动收敛（一次性迁移）
+  console.log('\n[32] 旧版标签自动收敛');
+  const st9 = makeStore();
+  for (const t of ['工作丨学习', '生活丨娱乐', '技术丨工具', '其他丨归档']) st9.addFolder('1', t);
+  const oldFolders = [
+    { name: '工作｜学习', prefixes: ['工作', '办公', '写作', '学习', '邮箱'] },
+    { name: '生活｜娱乐', prefixes: ['影视', '视频', '音乐', '动漫', '阅读', '播客', '游戏', '壁纸', '摄影', '购物', '社交', '资讯'] },
+    { name: '技术｜工具', prefixes: ['AI', 'API', '域名', '服务器', '网络', 'GitHub', '开发', '脚本', '扩展', '软件', '系统', 'Android', '工具', '搜索', '网盘', '图标', '硬件', '论坛', '导航', '笔记'] },
+    { name: '其他｜归档', prefixes: ['其他', '待整理', '待删'] }
+  ];
+  const stg9 = makeStorage({
+    folders: oldFolders,
+    customPrefix: { '我的A': '其他｜归档' },
+    rulesPatch: { domainRules: { 'keep.example': ['工具', '保留', '测试'] }, keywordRules: [], domainRemove: [], keywordRemove: [], prefixRemove: {} }
+  });
+  loadExt(st9, stg9);
+  await new Promise(r => setTimeout(r, 100));
+  const keptTags = stg9.data.folders.flatMap(f => f.prefixes);
+  ok(keptTags.includes('工作') && keptTags.includes('生活') && keptTags.includes('技术') && keptTags.includes('其他'), '四个默认标签保留');
+  ok(keptTags.includes('待整理') && keptTags.includes('待删'), '兜底标签保留');
+  ok(keptTags.includes('工具'), '仍被规则引用的旧标签保留（避免孤儿规则）');
+  ok(!keptTags.includes('办公') && !keptTags.includes('AI'), '未被引用的旧标签被收敛');
+  eq(keptTags.length, 7, '收敛后标签数 = 4 默认 + 2 兜底 + 1 被引用');
+  ok(!!stg9.data.defaultsV140, '写入一次性标记');
+  ok(!!stg9.data.customPrefix['我的A'], '自建标签不动');
+  const beforeFolders = JSON.stringify(stg9.data.folders);
+  loadExt(st9, stg9);
+  await new Promise(r => setTimeout(r, 60));
+  eq(JSON.stringify(stg9.data.folders), beforeFolders, '重复启动不再改动（幂等）');
+
+console.log('\n通过 ' + pass + ' / 失败 ' + fail);})().catch(e => { console.error('测试异常', e); process.exit(1); });
