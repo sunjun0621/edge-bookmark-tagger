@@ -141,6 +141,74 @@ function exportRules() {
   };
 }
 
+// ── 规则体检：找出永远不会生效、或容易误伤的规则 ────────────
+// 只读，不改任何数据。返回 [{ level:'error'|'warn', where, key, msg }]。
+// error = 确定无效；warn = 可能不按预期工作，建议人工看一眼。
+async function diagnoseRules() {
+  const out = [];
+  const taken = p => !!(PREFIX_FOLDER[p] || CUSTOM_PREFIX[p]);
+
+  // 1) 网址规则
+  for (const k in DOMAIN_RULES) {
+    const v = DOMAIN_RULES[k];
+    if (/^www\./i.test(k)) {
+      out.push({ level: 'error', where: '网址规则', key: k,
+        msg: '以 www. 开头的域名永远匹配不到（匹配前会先去掉 www.），删掉后改成不带 www. 的域名。' });
+    }
+    if (!taken(v[0])) {
+      out.push({ level: 'error', where: '网址规则', key: k,
+        msg: '标签「' + v[0] + '」已不存在，这条规则不会生效。' });
+    }
+    if (BROAD_SITES.indexOf(String(k).toLowerCase()) >= 0) {
+      out.push({ level: 'warn', where: '网址规则', key: k,
+        msg: '这是多内容平台，整站规则会把该站所有页面都改成同一个名字；建议改用标题关键词规则。' });
+    }
+  }
+
+  // 2) 导入进来但正则写错的关键词规则：applyRulesPatch 会静默跳过，这里找出来告诉用户
+  try {
+    const s = await chrome.storage.local.get('rulesPatch');
+    for (const r of ((s.rulesPatch && s.rulesPatch.keywordRules) || [])) {
+      if (!r || !r.re) continue;
+      try { new RegExp(r.re, r.flags || 'i'); } catch (e) {
+        out.push({ level: 'error', where: '关键词规则', key: '/' + r.re + '/',
+          msg: '正则写错了（' + e.message + '），导入时被跳过，从未生效。' });
+      }
+    }
+  } catch (e) { /* storage 读不到不影响其余检查 */ }
+
+  // 3) 已生效的关键词规则：孤儿标签 / 过宽正则 / 被前序规则遮挡
+  const literal = s => !/[\\^$.*+?()[\]{}|]/.test(s);
+  for (let i = 0; i < KEYWORD_RULES.length; i++) {
+    const r = KEYWORD_RULES[i];
+    const src = r.re.source;
+    const label = '#' + (i + 1) + ' /' + src + '/';
+    if (!taken(r.prefix)) {
+      out.push({ level: 'error', where: '关键词规则', key: label,
+        msg: '标签「' + r.prefix + '」已不存在，这条规则不会生效。' });
+    }
+    const t = src.trim();
+    if (!t || t === '.*' || t === '^.*$') {
+      out.push({ level: 'warn', where: '关键词规则', key: label,
+        msg: '匹配范围过宽，会抢在所有后面的规则之前命中所有页面，建议写具体些。' });
+    }
+    // 纯字面量规则：若它本身就能被前面的规则命中，任何包含它的标题都会先被前面那条吃掉
+    if (literal(src)) {
+      for (let j = 0; j < i; j++) {
+        const prev = KEYWORD_RULES[j];
+        let hit = false;
+        try { hit = prev.re.test(src); } catch (e) {}
+        if (hit) {
+          out.push({ level: 'warn', where: '关键词规则', key: label,
+            msg: '匹配词「' + src + '」会先被 #' + (j + 1) + ' /' + prev.re.source + '/ 命中，这条规则可能永远轮不到。' });
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // ── 规则补丁（可视化编辑 / 导入导出共用）────────────────────────
 // 补丁是「相对内置规则的一整套变更」：增改放 domainRules / keywordRules，
 // 停用的内置项放 domainRemove / keywordRemove。每次应用都从内置快照重建，
