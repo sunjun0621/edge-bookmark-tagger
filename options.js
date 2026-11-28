@@ -51,8 +51,10 @@ $('save').addEventListener('click', async () => {
 // ── 规则自测 ──────────────────────────────
 $('test').addEventListener('click', async () => {
   const r = await chrome.runtime.sendMessage({ type: 'preview', url: $('tUrl').value.trim(), title: $('tTitle').value.trim() });
-  // 标签全局共用、落点统一「其他｜归档」，试算只显示判定结果与标签
-  showOut('testOut', `${r.title}\n判断依据：${r.source}\n标签：${r.prefix || '（无）'}`);
+  const lines = [r.title, '判断依据：' + r.source];
+  if (r.detail) lines.push('命中规则：' + r.detail);
+  lines.push('标签：' + (r.prefix || '（无）'));
+  showOut('testOut', lines.join('\n'));
 });
 
 // ── 维护：查看文件夹 ID ────────────────────
@@ -88,9 +90,16 @@ $('impFile').addEventListener('change', async () => {
   try {
     const data = JSON.parse(await f.text());
     if (!data || (!data.domainRules && !data.keywordRules)) throw new Error('不是本扩展导出的规则文件');
+    // 无损往返：停用的内置规则与停用标签标记一并传给后台合并
     const r = await chrome.runtime.sendMessage({
       type: 'rulesImport',
-      patch: { domainRules: data.domainRules || {}, keywordRules: data.keywordRules || [] }
+      patch: {
+        domainRules: data.domainRules || {},
+        keywordRules: data.keywordRules || [],
+        domainRemove: data.domainRemove || [],
+        keywordRemove: data.keywordRemove || [],
+        prefixRemove: data.prefixRemove || {}
+      }
     });
     if (!r || !r.ok) throw new Error('导入失败');
     showOut('impOut', '已导入：网址规则 ' + r.domain + ' 条，新增关键词 ' + r.keyword + ' 条。\n现在共 ' +
@@ -463,13 +472,20 @@ function renderRules() {
     list.appendChild(frag);
     return;
   }
-  // 自定义的排前面，便于查看自己加过什么
-  const sorted = items.slice().sort((a, b) => (a.builtin === b.builtin) ? 0 : (a.builtin ? 1 : -1));
-  for (const x of sorted) {
+  // 域名规则无顺序语义，自己的排前面便于查看；
+  // 关键词规则是「先命中先用」的顺序敏感判定，必须按真实匹配顺序显示（不排序），
+  // 否则用户看不出自己加的规则实际排在内置规则之后、可能被挡住
+  const ordered = isDomainTab()
+    ? items.slice().sort((a, b) => (a.builtin === b.builtin) ? 0 : (a.builtin ? 1 : -1))
+    : items;
+  let idx = 0;
+  for (const x of ordered) {
+    idx++;
     const row = el('div', 'rule-item');
     const key = el('div', 'r-key', isDomainTab() ? x.key : '/' + x.re + '/');
     const val = el('div', 'r-val', isDomainTab() ? '【' + x.prefix + '】' + x.name + '｜' + x.kw : '【' + x.prefix + '】' + (x.kw || ''));
-    const tag = el('span', 'r-tag' + (x.builtin ? '' : ' mine'), x.builtin ? '内置' : '我的');
+    const tag = el('span', 'r-tag' + (x.builtin ? '' : ' mine'),
+      isDomainTab() ? (x.builtin ? '内置' : '我的') : '#' + idx + (x.builtin ? ' 内置' : ' 我的'));
     const edit = el('button', 'ghost', '改');
     const del = el('button', 'ghost', '删');
     edit.type = 'button'; del.type = 'button';
