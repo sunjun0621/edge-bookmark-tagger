@@ -4,326 +4,435 @@
 <meta charset="utf-8">
 <title>书签归类 · 设置</title>
 <style>
-  :root { color-scheme: light dark; --bg:#f7f6f3; --card:#ffffff; --fg:#37352f; --muted:#787774; --faint:#b8b6b1;
-          --line:#e6e4df; --accent:#2383e2; --danger:#c2453a; --ok:#2f855a; }
+  :root {
+    color-scheme: light dark;
+    --bg:#f6f7f9; --surface:#ffffff; --surface-2:#f1f3f6; --fg:#17191c; --fg-2:#414852; --fg-3:#656d78;
+    --line:#dde1e7; --line-2:#eef0f3; --accent:#2f6feb; --accent-fg:#ffffff; --accent-soft:#eaf1fe;
+    --danger:#d64545; --danger-soft:#fdeeee; --ok:#1f9254; --ok-soft:#eaf6ef;
+    --radius:10px; --radius-sm:7px;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 8px 24px rgba(16,24,40,.06);
+    --switch-off:#c8cfd8;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#1f1f1e; --card:#2a2a28; --fg:#e8e6e3; --muted:#9b9a97; --faint:#6f6e6b;
-            --line:#3a3a38; --accent:#4a9eea; --danger:#e0796d; --ok:#6fbf8f; }
+    :root {
+      --bg:#111316; --surface:#191b1f; --surface-2:#212429; --fg:#e8eaed; --fg-2:#bcc2ca; --fg-3:#8f97a1;
+      --line:#2a2e34; --line-2:#22262b; --accent:#5b8def; --accent-fg:#0b0d10; --accent-soft:#1b2438;
+      --danger:#f0736f; --danger-soft:#2c1d1e; --ok:#57c08a; --ok-soft:#16281e;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+      --switch-off:#3d434b;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 26px 24px 0; background: var(--bg); color: var(--fg);
-         font: 14px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
-  .wrap { max-width: 660px; margin: 0 auto; padding-bottom: 72px; }
+  html { scroll-padding-top: 92px; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Microsoft YaHei", sans-serif;
+         -webkit-font-smoothing: antialiased; }
 
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-  h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: .2px; }
-  .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 18px; }
-  .saved { font-size: 12px; color: var(--ok); opacity: 0; transition: opacity .2s; }
+  /* ── 布局：左侧导航 + 右侧内容 ───────────────────────── */
+  .layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 28px;
+            max-width: 1080px; margin: 0 auto; padding: 0 28px 96px; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; gap: 0; padding: 0 16px 96px; } .nav { display: none; } }
+
+  .nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto;
+         padding: 28px 0 24px; background: var(--bg); z-index: 10; }
+  .nav .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 20px; }
+  .nav .brand .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent);
+                      color: var(--accent-fg); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+  .nav .brand b { font-size: 14px; font-weight: 600; letter-spacing: .2px; }
+  .nav a { display: block; padding: 8px 10px; margin: 0 0 1px -10px; border-radius: var(--radius-sm);
+           color: var(--fg-2); text-decoration: none; font-size: 13px; }
+  .nav a:hover { background: var(--surface-2); color: var(--fg); }
+  .nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .nav .nav-h { font-size: 11px; color: var(--fg-3); text-transform: uppercase; letter-spacing: .08em;
+                margin: 16px 0 6px 10px; }
+  .nav .nav-ver { padding: 4px 0; font-size: 12px; color: var(--fg-3); }
+
+  .main { min-width: 0; padding-top: 28px; padding-bottom: 96px; }
+
+  /* ── 页头 ─────────────────────────────────────────── */
+  header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center;
+           justify-content: space-between; gap: 16px; padding: 18px 0 14px;
+           background: var(--bg); border-bottom: 1px solid var(--line-2); }
+  header h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: -.3px; }
+  header .sub { color: var(--fg-2); font-size: 13px; margin: 4px 0 0; }
+  .saved { font-size: 12px; color: var(--ok); background: var(--ok-soft); padding: 3px 9px;
+           border-radius: 999px; opacity: 0; transition: opacity .18s; }
   .saved.on { opacity: 1; }
 
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-          padding: 12px 14px 14px; margin-bottom: 10px; }
-  .card-h { font-size: 13px; font-weight: 600; color: var(--fg); margin-bottom: 4px;
-            display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .card-h .hint-inline { font-weight: 400; font-size: 11.5px; color: var(--faint); }
+  /* ── 卡片区块 ──────────────────────────────────────── */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+          box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; scroll-margin-top: 84px; }
+  .card-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+            padding: 14px 18px 0; }
+  .card-h .t { font-size: 14px; font-weight: 600; letter-spacing: -.1px; }
+  .card-h .hint-inline { font-weight: 400; font-size: 12.5px; color: var(--fg-2); }
+  .card-b { padding: 12px 18px 16px; }
+  .card-b > .hint { margin-top: 10px; }
 
-  .sw { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg);
-        margin: 9px 0; cursor: pointer; }
-  .sw input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
-  .fld { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; }
-  .fld-l { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-
-  input[type=text], input[type=password], select {
-    width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
-    font-size: 13px; background: var(--card); color: var(--fg); }
-  input:focus, select:focus { outline: none; border-color: var(--accent); }
-  select { appearance: none; -webkit-appearance: none; padding-right: 24px; cursor: pointer;
-           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6'%3E%3Cpath d='M1 1l3.5 3.5L8 1' fill='none' stroke='%23888' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
-           background-repeat: no-repeat; background-position: right 9px center; }
+  /* ── 表单控件 ──────────────────────────────────────── */
+  .fld { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .fld-l { font-size: 13px; color: var(--fg-2); white-space: nowrap; min-width: 84px; }
+  .fld select { width: 420px; max-width: 100%; flex: 0 0 auto; }
   .row { display: flex; gap: 8px; align-items: center; margin: 10px 0 2px; }
   .row > input[type=text], .row > input[type=password] { flex: 1; min-width: 0; }
-  .row > select { width: 158px; flex: 0 0 auto; }
-  .row .fld-l { flex: 0 0 auto; min-width: 30px; }
+  .row > select { width: 200px; flex: 0 0 auto; }
+  .row .fld-l { flex: 0 0 auto; min-width: 84px; }
 
-  button { padding: 7px 14px; border: 0; border-radius: 6px; font-size: 13px; cursor: pointer;
-           white-space: nowrap; }
-  .primary { background: var(--accent); color: #fff; }
-  .ghost { background: var(--card); border: 1px solid var(--line); color: var(--fg); }
-  .ghost:hover { border-color: var(--faint); }
-  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=password], select {
+    width: 100%; padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    font-size: 13px; background: var(--surface-2); color: var(--fg); transition: border-color .12s, box-shadow .12s; }
+  input::placeholder { color: var(--fg-3); }
+  input:focus, select:focus { outline: none; border-color: var(--accent); background: var(--surface);
+                               box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+  select { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer;
+           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+           background-repeat: no-repeat; background-position: right 10px center; }
 
-  .hint { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
-  .out { margin-top: 10px; padding: 9px 12px; background: var(--bg); border: 1px solid var(--line);
-         border-radius: 6px; font-size: 12.5px; white-space: pre-wrap; word-break: break-all;
-         color: var(--muted); }
-  .err { font-size: 12px; color: var(--danger); margin-top: 5px; }
-  .err.ok { color: var(--ok); }
-  .mono { font-family: ui-monospace, Consolas, monospace; background: var(--bg);
-          padding: 1px 5px; border-radius: 4px; }
+  /* 开关：原生 checkbox 视觉隐藏，外面画一个滑动开关 */
+  .sw { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fg);
+        margin: 9px 0; cursor: pointer; user-select: none; }
+  .sw input[type=checkbox] { position: absolute; opacity: 0; width: 0; height: 0; }
+  .sw .track { position: relative; flex: 0 0 auto; width: 34px; height: 20px; border-radius: 999px;
+               background: var(--switch-off); transition: background .16s; }
+  .sw .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+                      border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+                      transition: transform .16s; }
+  .sw input:checked + .track { background: var(--accent); }
+  .sw input:checked + .track::after { transform: translateX(14px); }
+  .sw input:focus-visible + .track { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .sw .txt { flex: 1; }
+  .sw .sub { display: block; font-size: 12.5px; color: var(--fg-2); margin-top: 1px; }
 
-  .fd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 7px 0 0; }
-  .fd-row > input[type=text] { flex: 1; min-width: 150px; }
-  .fd-meta { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
-  .fd-row .err { flex-basis: 100%; margin-top: 0; }
-  .cp-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
-  .cp-row > span { flex: 1; font-size: 13px; }
-
-  /* 标签池：所有标签平铺成一个共用池，按使用频率与名称排序；点 chip 弹菜单 */
-  .cat-only { flex: 0 0 auto; margin: 0; align-items: center; gap: 5px; }
-  .cat-only span { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .cat-count { font-size: 11.5px; color: var(--faint); margin: 10px 0 2px; }
-  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 340px;
-               overflow-y: auto; margin-top: 6px; padding-right: 2px; }
-  .cat-chips:empty { display: none; }
-  .cat-chip { padding: 3px 11px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 12px;
-              background: var(--card); color: var(--fg); cursor: pointer; flex: 0 0 auto; }
-  .cat-chip:hover { border-color: var(--accent); color: var(--accent); }
-  .cat-chip.mine { border-color: var(--accent); color: var(--accent); background: var(--bg); }
-  .cat-chip.on { border-color: var(--accent); color: var(--accent); background: var(--bg);
-                 box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
-  .cat-empty { padding: 18px; text-align: center; color: var(--faint); font-size: 12.5px; }
-
-  /* 点击类别后弹出的操作浮层（挂在 body 上，不会被滚动区裁掉） */
-  .cat-pop { position: fixed; z-index: 60; min-width: 208px; padding: 10px;
-             background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-             box-shadow: 0 10px 28px rgba(0,0,0,.16); display: none; }
-  .cat-pop.on { display: block; }
-  .cat-pop { width: 268px; }
-  .cat-pop .p-name { font-size: 13px; font-weight: 600; }
-  .cat-pop .p-sub { font-size: 11px; color: var(--faint); margin: 1px 0 8px; }
-  .cat-pop .p-h { font-size: 11px; color: var(--faint); margin: 8px 0 4px;
-                  border-top: 1px solid var(--line); padding-top: 8px; }
-  .cat-pop .p-h:first-of-type { border-top: 0; padding-top: 0; margin-top: 2px; }
-  .cat-pop .p-fields { display: flex; flex-direction: column; gap: 5px; }
-  .cat-pop .p-fields input[type=text] { width: 100%; padding: 5px 8px; font-size: 12px; }
-  .cat-pop .p-actions { display: flex; gap: 6px; margin-top: 6px; }
-  .cat-pop .p-actions button { flex: 1; padding: 5px 8px; font-size: 12px; }
-  .cat-pop .p-err { font-size: 11px; color: var(--danger); margin-top: 4px; min-height: 1em; }
-  .cat-pop .p-ok { font-size: 11px; color: var(--ok); margin-top: 4px; }
-  .cat-pop .p-del { display: block; width: 100%; margin-top: 8px; padding: 6px 8px; font-size: 12.5px;
-                    background: transparent; border: 1px solid var(--line); border-radius: 6px;
-                    color: var(--danger); cursor: pointer; }
-  .cat-pop .p-del:hover { border-color: var(--danger); }
-
-  /* 规则编辑 */
-  .rule-bar { display: flex; gap: 8px; align-items: center; margin: 4px 0 2px; }
-  .rule-bar input[type=text] { flex: 1; min-width: 0; }
-  .rule-tabs { display: flex; gap: 4px; }
-  .rule-tabs button { padding: 5px 12px; font-size: 12.5px; border-radius: 6px;
-                      background: transparent; color: var(--muted); border: 1px solid transparent; }
-  .rule-tabs button.on { background: var(--bg); color: var(--fg); border-color: var(--line); }
-  .rule-list { max-height: 420px; overflow-y: auto; margin-top: 8px;
-               border: 1px solid var(--line); border-radius: 8px; }
-  .rule-list:empty { display: none; }
-  .rule-item { display: flex; gap: 8px; align-items: center; padding: 6px 10px;
-               border-bottom: 1px solid var(--line); font-size: 12.5px; }
-  .rule-item:last-child { border-bottom: 0; }
-  .rule-item:hover { background: var(--bg); }
-  .rule-item .r-key { flex: 1.4; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-                      white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-  .rule-item .r-val { flex: 1.6; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-  .rule-item .r-tag { flex: 0 0 auto; font-size: 10.5px; padding: 1px 6px; border-radius: 8px;
-                      background: var(--bg); color: var(--faint); border: 1px solid var(--line); }
-  .rule-item .r-tag.mine { color: var(--accent); border-color: var(--accent); }
-  .rule-item button { padding: 3px 8px; font-size: 11.5px; }
-  button.mini { padding: 2px 8px; font-size: 11.5px; border-radius: 4px; background: var(--card);
-                border: 1px solid var(--line); color: var(--fg); flex: 0 0 auto; margin-left: 6px; }
-  button.mini.warn { color: var(--danger); border-color: var(--danger); }
+  /* ── 按钮 ──────────────────────────────────────────── */
+  button { padding: 8px 14px; border: 0; border-radius: var(--radius-sm); font-size: 13px;
+           cursor: pointer; white-space: nowrap; font-family: inherit; transition: background .12s, border-color .12s, color .12s; }
+  .primary { background: var(--accent); color: var(--accent-fg); font-weight: 500; }
+  .primary:hover { filter: brightness(1.05); }
+  .primary:disabled { background: var(--surface-2); color: var(--fg-3); opacity: 1; filter: none; }
+  .ghost { background: var(--surface-2); border: 1px solid var(--line); color: var(--fg); }
+  .ghost:hover { border-color: var(--fg-3); }
+  button:disabled { opacity: .55; cursor: default; color: var(--fg-3); }
+  button.mini { padding: 3px 9px; font-size: 11.5px; border-radius: 5px; background: var(--surface-2);
+                border: 1px solid var(--line); color: var(--fg-2); flex: 0 0 auto; margin-left: 6px; }
+  button.mini.warn { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+                    background: var(--danger-soft); }
+  button.mini.warn:hover { border-color: var(--danger); }
   button.mini.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+  /* ── 输出区 ────────────────────────────────────────── */
+  .out { margin-top: 12px; padding: 11px 13px; background: var(--surface-2); border: 1px solid var(--line-2);
+         border-radius: var(--radius-sm); font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
+         color: var(--fg-2); line-height: 1.75; }
   .out .rowline { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
   .out .rowline .grow { flex: 1; min-width: 0; word-break: break-all; }
   .out .grp { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
   .out .grp:first-of-type { border-top: 0; }
-  .rule-empty { padding: 18px; text-align: center; color: var(--faint); font-size: 12.5px; }
+  .hint { font-size: 12.5px; color: var(--fg-3); margin: 2px 0 0; line-height: 1.7; max-width: 68ch; }
+  .err { font-size: 12px; color: var(--danger); margin-top: 6px; min-height: 1em; }
+  .err.ok { color: var(--ok); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
+          background: var(--surface-2); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-2); }
+
+  /* ── 文件夹列表 ────────────────────────────────────── */
+  .fd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 7px 0 0;
+            padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--line-2);
+            border-radius: var(--radius-sm); }
+  .fd-row > input[type=text] { flex: 1; min-width: 150px; }
+  .fd-meta { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; }
+  .fd-row .err { flex-basis: 100%; margin-top: 0; }
+  .cp-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
+  .cp-row > span { flex: 1; font-size: 13px; }
+
+  /* ── 标签池 ────────────────────────────────────────── */
+  .cat-only { flex: 0 0 auto; margin: 0; align-items: center; gap: 8px; }
+  .cat-only span { font-size: 12.5px; color: var(--fg-2); white-space: nowrap; }
+  .cat-count { font-size: 11.5px; color: var(--fg-3); margin: 12px 0 4px; }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 340px;
+               overflow-y: auto; margin-top: 6px; padding: 2px; }
+  .cat-chips:empty { display: none; }
+  .cat-chip { padding: 4px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px;
+              background: var(--surface-2); color: var(--fg); cursor: pointer; flex: 0 0 auto; }
+  .cat-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .cat-chip.mine { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+  .cat-chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .cat-empty { padding: 22px; text-align: center; color: var(--fg-3); font-size: 12.5px; }
+
+  /* ── 标签浮层 ──────────────────────────────────────── */
+  .cat-pop { position: fixed; z-index: 60; width: 280px; padding: 12px;
+             background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+             box-shadow: var(--shadow); display: none; }
+  .cat-pop.on { display: block; }
+  .cat-pop .p-name { font-size: 13px; font-weight: 600; }
+  .cat-pop .p-sub { font-size: 11px; color: var(--fg-3); margin: 2px 0 10px; }
+  .cat-pop .p-h { font-size: 11px; color: var(--fg-3); margin: 10px 0 5px;
+                  border-top: 1px solid var(--line-2); padding-top: 10px; }
+  .cat-pop .p-h:first-of-type { border-top: 0; padding-top: 0; margin-top: 2px; }
+  .cat-pop .p-fields { display: flex; flex-direction: column; gap: 6px; }
+  .cat-pop .p-fields input[type=text] { width: 100%; padding: 6px 9px; font-size: 12px; }
+  .cat-pop .p-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .cat-pop .p-actions button { flex: 1; padding: 6px 9px; font-size: 12px; }
+  .cat-pop .p-err { font-size: 11px; color: var(--danger); margin-top: 4px; min-height: 1em; }
+  .cat-pop .p-ok { font-size: 11px; color: var(--ok); margin-top: 4px; }
+  .cat-pop .p-del { display: block; width: 100%; margin-top: 10px; padding: 6px 9px; font-size: 12.5px;
+                    background: transparent; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+                    border-radius: var(--radius-sm); color: var(--danger); cursor: pointer; }
+  .cat-pop .p-del:hover { border-color: var(--danger); background: var(--danger-soft); }
+
+  /* ── 规则区 ────────────────────────────────────────── */
+  .rule-bar { display: flex; gap: 8px; align-items: center; margin: 4px 0 2px; }
+  .rule-bar input[type=text] { flex: 1; min-width: 0; }
+  .rule-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2);
+               border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .rule-tabs button { padding: 5px 12px; font-size: 12.5px; border-radius: 5px;
+                      background: transparent; color: var(--fg-2); border: 0; }
+  .rule-tabs button.on { background: var(--surface); color: var(--fg); font-weight: 500;
+                         box-shadow: 0 1px 2px rgba(16,24,40,.08); }
+  .rule-list { max-height: 420px; overflow-y: auto; margin-top: 10px;
+               border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+  .rule-list:empty { display: none; }
+  .rule-item { display: flex; gap: 10px; align-items: center; padding: 8px 12px;
+               border-bottom: 1px solid var(--line-2); font-size: 12.5px; }
+  .rule-item:last-child { border-bottom: 0; }
+  .rule-item:hover { background: var(--surface-2); }
+  .rule-item .r-key { flex: 1.4; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                      white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .rule-item .r-val { flex: 1.6; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); }
+  .rule-item .r-tag { flex: 0 0 auto; font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+                      background: var(--surface-2); color: var(--fg-3); border: 1px solid var(--line); }
+  .rule-item .r-tag.mine { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .rule-item button { padding: 3px 8px; font-size: 11.5px; }
+  .rule-empty { padding: 22px; text-align: center; color: var(--fg-3); font-size: 12.5px; }
   .rule-form { display: none; gap: 8px; align-items: center; flex-wrap: wrap;
-               margin-top: 8px; padding: 10px; background: var(--bg);
-               border: 1px solid var(--line); border-radius: 8px; }
+               margin-top: 10px; padding: 12px; background: var(--surface-2);
+               border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .rule-form.on { display: flex; }
   .rule-form input[type=text] { flex: 1; min-width: 110px; }
-  .rule-form select { width: 132px; flex: 0 0 auto; }
-  .rule-count { font-size: 11.5px; color: var(--faint); margin-left: auto; }
+  .rule-form select { width: 140px; flex: 0 0 auto; }
+  .rule-count { font-size: 11.5px; color: var(--fg-3); margin-left: auto; }
 
-  details.mini { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 10px 0 0; }
-  details.mini summary { padding: 4px 0; font-weight: 400; font-size: 12.5px; color: var(--muted); }
-  details.mini[open] { padding-bottom: 0; }
-
-  details { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-            padding: 0 16px; margin-bottom: 12px; }
-  details[open] { padding-bottom: 14px; }
-  summary { padding: 13px 0; font-size: 13px; font-weight: 600; cursor: pointer;
-            list-style: none; display: flex; align-items: center; gap: 8px; }
+  /* ── 折叠块（更多设置）─────────────────────────────── */
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+            box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; scroll-margin-top: 84px; }
+  details[open] { padding-bottom: 4px; }
+  summary { padding: 15px 18px; min-height: 46px; font-size: 14px; font-weight: 600; cursor: pointer;
+            list-style: none; display: flex; align-items: center; gap: 10px; }
   summary::-webkit-details-marker { display: none; }
-  summary::before { content: '▸'; color: var(--faint); font-size: 11px; transition: transform .15s; }
+  summary::before { content: '›'; color: var(--fg-3); font-size: 16px; line-height: 1;
+                    transition: transform .16s; display: inline-block; }
   details[open] summary::before { transform: rotate(90deg); }
-  summary .s-sub { font-weight: 400; font-size: 11.5px; color: var(--faint); }
-  details .block { padding-top: 4px; }
-  details .block + .block { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
-  .block-h { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+  summary:hover { background: var(--surface-2); }
+  summary .s-sub { font-weight: 400; font-size: 12px; color: var(--fg-3); }
+  details .block { padding: 4px 18px 18px; }
+  details .block + .block { border-top: 1px solid var(--line-2); margin-top: 4px; padding-top: 16px; }
+  .block-h { font-size: 13px; font-weight: 600; color: var(--fg); margin-bottom: 8px;
+             display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .block-h .hint-inline { font-weight: 400; font-size: 12px; color: var(--fg-2); }
 
-  /* 吸底保存栏浮在内容之上，会压住列表末尾几行。整条栏不吃点击、只让按钮接收，
-     这样被压住一半的类别 chip 仍可点中（否则点了落在栏上，看着像没反应）。 */
+  /* ── 吸底保存栏 ────────────────────────────────────── */
   .bar { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center;
-         gap: 12px; padding: 12px 0 14px; margin-top: 4px;
-         background: var(--bg); border-top: 1px solid var(--line); pointer-events: none; }
+         gap: 14px; padding: 16px 0 18px; margin-top: 16px;
+         background: var(--bg); border-top: 1px solid var(--line);
+         box-shadow: 0 -8px 20px color-mix(in srgb, var(--bg) 85%, transparent);
+         pointer-events: none; }
   .bar > * { pointer-events: none; }
   .bar > button { pointer-events: auto; }
-  .bar .tip { font-size: 12px; color: var(--faint); margin-right: auto; }
-  .kb { font-size: 12.5px; color: var(--muted); line-height: 2; }
+  .bar .tip { font-size: 12px; color: var(--fg-3); margin-right: auto; }
+  .kb { font-size: 12.5px; color: var(--fg-2); line-height: 2; padding: 4px 18px 16px; }
   .kb b { color: var(--fg); font-weight: 600; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="layout">
 
-<header>
-  <h1>书签自动归类</h1>
-  <span class="saved" id="saved">已保存</span>
-</header>
-<p class="sub">收藏网页时自动起名、自动分类。改完点右下「保存设置」。</p>
+  <aside class="nav">
+    <div class="brand"><span class="logo">书</span><b>书签归类</b></div>
+    <a href="#sec-basic" data-nav>基础设置</a>
+    <a href="#sec-folders" data-nav>文件夹</a>
+    <a href="#sec-tags" data-nav>标签</a>
+    <a href="#sec-rules" data-nav>规则</a>
+    <a href="#sec-ai" data-nav>AI</a>
+    <a href="#sec-backup" data-nav>备份</a>
+    <a href="#sec-try" data-nav>试算</a>
+    <a href="#sec-tools" data-nav>整理查重</a>
+    <a href="#sec-help" data-nav>说明</a>
+    <div class="nav-h">关于</div>
+    <div class="nav-ver">版本 v1.4.4</div>
+  </aside>
 
-<section class="card">
-  <div class="card-h">开关</div>
-  <label class="sw"><input type="checkbox" id="enabled"><span>收藏时自动归类（Ctrl+D 后自动改名并移动）</span></label>
-  <label class="sw"><input type="checkbox" id="dedupe"><span>重复的网址标成【待删】</span></label>
-  <div class="fld">
-    <span class="fld-l">认不出的网页</span>
-    <select id="unknown">
-      <option value="待整理">放进「其他｜归档」并标【待整理】</option>
-      <option value="keep">保持原样，不动它</option>
-    </select>
-  </div>
-</section>
+  <main class="main">
 
-<section class="card">
-  <div class="card-h">存放文件夹<span class="hint-inline">只是书签的实际存放目录，不参与分类</span></div>
-  <div class="row">
-    <input type="text" id="fdName" placeholder="音乐｜音频">
-    <button class="primary" id="fdAdd">新建</button>
-  </div>
-  <div class="err" id="fdErr"></div>
-  <div id="fdList"></div>
-  <div class="hint" style="margin-top:8px">新收藏统一放进「其他｜归档」；这里只管理真实书签目录，标签与文件夹无关。</div>
-</section>
+  <header>
+    <div>
+      <h1>设置</h1>
+      <p class="sub">收藏网页时自动起名、自动分类。改完记得点右下「保存设置」。</p>
+    </div>
+    <span class="saved" id="saved">已保存</span>
+  </header>
 
-<section class="card">
-  <div class="card-h">标签池<span class="hint-inline">书签标题里【】中的名字，全局共用</span></div>
-  <div class="rule-bar">
-    <input type="text" id="catSearch" placeholder="搜索标签…" autocomplete="off">
-    <label class="sw cat-only"><input type="checkbox" id="catOnlyMine"><span>只看自己加的</span></label>
-  </div>
-  <div class="row">
-    <input type="text" id="catName" placeholder="新标签名，如 音乐" autocomplete="off" maxlength="14">
-    <button class="primary" id="catAdd">新增标签</button>
-  </div>
-  <div class="err" id="catErr"></div>
-  <div class="cat-count" id="catCount"></div>
-  <div class="cat-chips" id="catList"></div>
-  <div class="hint" style="margin-top:8px">标签共用、不分文件夹；点一下标签可以改名、加自动识别规则或删除。删除只影响以后的归类，已有书签不会动。</div>
-</section>
-
-<details id="adv">
-  <summary>更多设置<span class="s-sub">自动归类规则 · AI 自动识别 · 备份恢复 · 试算 · 检查</span></summary>
-
-  <div class="block">
-    <div class="block-h">自动归类规则<span class="hint-inline" style="font-weight:400">AI 优先；规则只在 AI 失败时作备用</span></div>
-    <div class="rule-bar">
-      <div class="rule-tabs">
-        <button type="button" id="tabDomain" class="on">按网址</button>
-        <button type="button" id="tabKeyword">按标题关键词</button>
+  <section class="card" id="sec-basic">
+    <div class="card-h"><span class="t">开关</span></div>
+    <div class="card-b">
+      <label class="sw"><input type="checkbox" id="enabled"><span class="track"></span>
+        <span class="txt">收藏时自动归类<span class="sub">Ctrl+D 后自动改名并移动</span></span></label>
+      <label class="sw"><input type="checkbox" id="dedupe"><span class="track"></span>
+        <span class="txt">重复的网址标成【待删】</span></label>
+      <div class="fld">
+        <span class="fld-l">认不出的网页</span>
+        <select id="unknown">
+          <option value="待整理">放进「其他｜归档」并标【待整理】</option>
+          <option value="keep">保持原样，不动它</option>
+        </select>
       </div>
-      <input type="text" id="ruleSearch" placeholder="搜索网址或名称…" autocomplete="off">
     </div>
-    <div class="rule-bar">
-      <button class="ghost" id="ruleAdd">+ 新增规则</button>
-      <button class="ghost" id="ruleDoctor">检查规则问题</button>
-      <span class="rule-count" id="ruleCount"></span>
+  </section>
+
+  <section class="card" id="sec-folders">
+    <div class="card-h"><span class="t">存放文件夹</span>
+      <span class="hint-inline">只是书签的实际存放目录，不参与分类</span></div>
+    <div class="card-b">
+      <div class="row">
+        <input type="text" id="fdName" placeholder="音乐｜音频">
+        <button class="ghost" id="fdAdd">新建文件夹</button>
+      </div>
+      <div class="err" id="fdErr"></div>
+      <div id="fdList"></div>
+      <div class="hint">新收藏统一放进「其他｜归档」；这里只管理真实书签目录，标签与文件夹无关。</div>
     </div>
-    <div class="rule-form" id="ruleForm">
-      <input type="text" id="rfKey" placeholder="网址，如 example.com" autocomplete="off">
-      <input type="text" id="rfName" placeholder="名称" autocomplete="off">
-      <input type="text" id="rfKw" placeholder="关键词" autocomplete="off">
-      <select id="rfPrefix"></select>
-      <button class="primary" id="rfSave">保存</button>
-      <button class="ghost" id="rfCancel">取消</button>
+  </section>
+
+  <section class="card" id="sec-tags">
+    <div class="card-h"><span class="t">标签池</span>
+      <span class="hint-inline">书签标题里【】中的名字，全局共用</span></div>
+    <div class="card-b">
+      <div class="rule-bar">
+        <input type="text" id="catSearch" placeholder="搜索标签…" autocomplete="off">
+        <label class="sw cat-only"><input type="checkbox" id="catOnlyMine"><span class="track"></span><span>只看自己加的</span></label>
+      </div>
+      <div class="row">
+        <input type="text" id="catName" placeholder="新标签名，如 音乐" autocomplete="off" maxlength="14">
+        <button class="ghost" id="catAdd">新增标签</button>
+      </div>
+      <div class="err" id="catErr"></div>
+      <div class="cat-count" id="catCount"></div>
+      <div class="cat-chips" id="catList"></div>
+      <div class="hint">标签共用、不分文件夹；点一下标签可以改名、加自动识别规则或删除。删除只影响以后的归类，已有书签不会动。</div>
     </div>
-    <div class="err" id="ruleErr"></div>
-    <div class="rule-list" id="ruleList"></div>
-    <div class="out" id="ruleDocOut" style="display:none"></div>
-    <div class="hint" style="margin-top:8px">出厂带 4 个标签（工作/生活/工具/其他）和 4 条示例规则，作为 AI 失败时的离线兜底；这里可以增删你自己的规则。也可以在上面标签池里点标签加规则。</div>
-  </div>
+  </section>
 
-  <div class="block">
-    <div class="block-h">AI 自动识别</div>
-    <div class="hint" style="margin:0 0 6px">每次收藏先问 AI 判断类别；AI 失败时才查上面你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
-    <label class="sw"><input type="checkbox" id="useai"><span>开启（只发送页面标题和网址，不发送网页内容）</span></label>
-    <div class="row"><span class="fld-l">服务地址</span><input type="text" id="aibase" placeholder="https://api.deepseek.com/v1"></div>
-    <div class="row"><span class="fld-l">模型</span><input type="text" id="aimodel" list="aiModelList" placeholder="deepseek-chat" autocomplete="off"><datalist id="aiModelList"></datalist></div>
-    <div class="row"><span class="fld-l">密钥</span><input type="password" id="apikey" placeholder="不填则完全离线使用"></div>
-    <div class="row">
-      <button class="ghost" id="aiTest">测试一下</button>
-      <span class="hint" style="margin:0">等 3 秒没回应就自动放弃，不影响收藏。</span>
+  <details id="sec-rules">
+    <summary>归类规则<span class="s-sub">AI 优先；规则只在 AI 失败时作备用</span></summary>
+    <div class="block">
+      <div class="rule-bar">
+        <div class="rule-tabs">
+          <button type="button" id="tabDomain" class="on">按网址</button>
+          <button type="button" id="tabKeyword">按标题关键词</button>
+        </div>
+        <input type="text" id="ruleSearch" placeholder="搜索网址或名称…" autocomplete="off">
+      </div>
+      <div class="rule-bar">
+        <button class="ghost" id="ruleAdd">+ 新增规则</button>
+        <button class="ghost" id="ruleDoctor">检查规则问题</button>
+        <span class="rule-count" id="ruleCount"></span>
+      </div>
+      <div class="rule-form" id="ruleForm">
+        <input type="text" id="rfKey" placeholder="网址，如 example.com" autocomplete="off">
+        <input type="text" id="rfName" placeholder="名称" autocomplete="off">
+        <input type="text" id="rfKw" placeholder="关键词" autocomplete="off">
+        <select id="rfPrefix"></select>
+        <button class="primary" id="rfSave">保存</button>
+        <button class="ghost" id="rfCancel">取消</button>
+      </div>
+      <div class="err" id="ruleErr"></div>
+      <div class="rule-list" id="ruleList"></div>
+      <div class="out" id="ruleDocOut" style="display:none"></div>
+      <div class="hint">出厂带 4 个标签（工作/生活/工具/其他）和 4 条示例规则，作为 AI 失败时的离线兜底；这里可以增删你自己的规则。也可以在上面标签池里点标签加规则。</div>
     </div>
-    <div class="out" id="aiOut" style="display:none"></div>
-  </div>
+  </details>
 
-  <div class="block">
-    <div class="block-h">备份与恢复规则</div>
-    <div class="row" style="flex-wrap:wrap">
-      <button class="ghost" id="expBtn">导出规则文件</button>
-      <button class="ghost" id="impBtn">从文件导入</button>
-      <button class="ghost" id="ruleReset">恢复出厂设置</button>
-      <input type="file" id="impFile" accept=".json,application/json" style="display:none">
+  <details id="sec-ai">
+    <summary>AI 自动识别<span class="s-sub">先问 AI 判断类别，失败才用规则</span></summary>
+    <div class="block">
+      <div class="hint" style="margin:0 0 6px">每次收藏先问 AI 判断类别；AI 失败时才查你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
+      <label class="sw"><input type="checkbox" id="useai"><span class="track"></span>
+        <span class="txt">开启<span class="sub">只发送页面标题和网址，不发送网页内容</span></span></label>
+      <div class="row"><span class="fld-l">服务地址</span><input type="text" id="aibase" placeholder="https://api.deepseek.com/v1"></div>
+      <div class="row"><span class="fld-l">模型</span><input type="text" id="aimodel" list="aiModelList" placeholder="deepseek-chat" autocomplete="off"><datalist id="aiModelList"></datalist></div>
+      <div class="row"><span class="fld-l">密钥</span><input type="password" id="apikey" placeholder="不填则完全离线使用"></div>
+      <div class="row">
+        <button class="ghost" id="aiTest">测试一下</button>
+        <span class="hint" style="margin:0">等 3 秒没回应就自动放弃，不影响收藏。</span>
+      </div>
+      <div class="out" id="aiOut" style="display:none"></div>
     </div>
-    <div class="hint">导入只增加规则，不改你的标签和文件夹。「恢复出厂设置」会清掉你自己新增/修改的规则与标签改名，回到出厂状态（4 个标签 + 4 条示例规则）；已有书签和自建标签不受影响。</div>
-    <div class="out" id="impOut" style="display:none"></div>
-  </div>
+  </details>
 
-  <div class="block">
-    <div class="block-h">试算一下</div>
-    <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
-    <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
-    <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
-    <div class="row"><button class="primary" id="test">试算</button></div>
-    <div class="out" id="testOut" style="display:none"></div>
-  </div>
-
-  <div class="block">
-    <div class="block-h">一键整理旧书签</div>
-    <div class="hint" style="margin:0 0 6px">按顺序三步：先预览要改什么 → 确认后批量整理 → 最后查验并清理重复网址。整理只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
-    <div class="row" style="flex-wrap:wrap">
-      <button class="ghost" id="orgPreview">① 预览将改动什么</button>
-      <button class="primary" id="orgStart" disabled>② 开始整理</button>
-      <button class="ghost" id="orgStop" style="display:none">停止</button>
-      <button class="ghost" id="dupScan">③ 查验重复书签</button>
+  <details id="sec-backup">
+    <summary>备份与恢复规则<span class="s-sub">规则文件可导出、可导入</span></summary>
+    <div class="block">
+      <div class="row" style="flex-wrap:wrap">
+        <button class="ghost" id="expBtn">导出规则文件</button>
+        <button class="ghost" id="impBtn">从文件导入</button>
+        <button class="ghost" id="ruleReset">恢复出厂设置</button>
+        <input type="file" id="impFile" accept=".json,application/json" style="display:none">
+      </div>
+      <div class="hint">导入只增加规则，不改你的标签和文件夹。「恢复出厂设置」会清掉你自己新增/修改的规则与标签改名，回到出厂状态（4 个标签 + 4 条示例规则）；已有书签和自建标签不受影响。</div>
+      <div class="out" id="impOut" style="display:none"></div>
     </div>
-    <div class="out" id="orgOut" style="display:none"></div>
-    <div class="out" id="dupOut" style="display:none"></div>
+  </details>
+
+  <section class="card" id="sec-tools">
+    <div class="card-h"><span class="t">整理与查重</span>
+      <span class="hint-inline">批量整理旧书签 · 查验并清理重复网址</span></div>
+    <div class="card-b">
+      <div class="hint" style="margin:0 0 8px">按顺序三步：先预览要改什么 → 确认后批量整理 → 最后查验并清理重复网址。整理只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="ghost" id="orgPreview">① 预览将改动什么</button>
+        <button class="primary" id="orgStart" disabled>② 开始整理</button>
+        <button class="ghost" id="orgStop" style="display:none">停止</button>
+        <button class="ghost" id="dupScan">③ 查验重复书签</button>
+      </div>
+      <div class="out" id="orgOut" style="display:none"></div>
+      <div class="out" id="dupOut" style="display:none"></div>
+    </div>
+  </section>
+
+  <details id="sec-help">
+    <summary>使用说明<span class="s-sub">书签长什么样 · 为什么会这样</span></summary>
+    <div class="kb">
+      <b>书签长什么样</b>：<span class="mono">【类别】名称｜用途</span>，中间只用一个「｜」。<br>
+      <b>用途会去重</b>：如果用途和名称尾部重复就剪掉（福利学术导航+导航 → 福利学术｜导航）；剪完不足 3 字或夹在中间就省掉（腾讯会议+会议 → 腾讯会议）。<br>
+      <b>自动收藏</b>：先问 AI 取名与分类（需在「AI 自动识别」里配好），AI 失败才查你自己加的备用规则，最后落「待整理」。等 AI 时面板可能慢一两秒，属正常。<br>
+      <b>想验证某个网址</b>：用「更多设置 → 试算一下」，它会走真实判定流程。<br>
+      <b>哪些页面有效</b>：只有普通网页（http / https）。edge://、chrome:// 这类浏览器内部页面不行。
+    </div>
+  </details>
+
+  <details id="sec-try">
+    <summary>试算一下<span class="s-sub">填个网址，走真实判定流程</span></summary>
+    <div class="block">
+      <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
+      <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
+      <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
+      <div class="row"><button class="primary" id="test">试算</button></div>
+      <div class="out" id="testOut" style="display:none"></div>
+    </div>
+  </details>
+
+  <details id="sec-check">
+    <summary>检查问题<span class="s-sub">文件夹是否齐全 · 规则体检</span></summary>
+    <div class="block">
+      <div class="row"><button class="ghost" id="reload">查看文件夹是否齐全</button></div>
+      <div class="out" id="folderOut" style="display:none"></div>
+      <div class="hint">规则库在 <span class="mono">rules.js</span>。改过文件后到 edge://extensions 点「重新加载」。</div>
+    </div>
+  </details>
+
+  <div class="bar">
+    <span class="tip">设置只存本机，不上传云端</span>
+    <button class="primary" id="save">保存设置</button>
   </div>
 
-  <div class="block">
-    <div class="block-h">检查问题</div>
-    <div class="row"><button class="ghost" id="reload">查看文件夹是否齐全</button></div>
-    <div class="out" id="folderOut" style="display:none"></div>
-    <div class="hint">规则库在 <span class="mono">rules.js</span>。改过文件后到 edge://extensions 点「重新加载」。</div>
-  </div>
-</details>
-
-<details>
-  <summary>使用说明</summary>
-  <div class="kb">
-    <b>书签长什么样</b>：<span class="mono">【类别】名称｜用途</span>，中间只用一个「｜」。<br>
-    <b>用途会去重</b>：如果用途和名称尾部重复就剪掉（福利学术导航+导航 → 福利学术｜导航）；剪完不足 3 字或夹在中间就省掉（腾讯会议+会议 → 腾讯会议）。<br>
-    <b>自动收藏</b>：先问 AI 取名与分类（需在「更多设置」里配好），AI 失败才查你自己加的备用规则，最后落「待整理」。等 AI 时面板可能慢一两秒，属正常。<br>
-    <b>想验证某个网址</b>：用「更多设置 → 试算一下」，它会走真实判定流程。<br>
-    <b>哪些页面有效</b>：只有普通网页（http / https）。edge://、chrome:// 这类浏览器内部页面不行。
-  </div>
-</details>
-
-<div class="bar">
-  <span class="tip">设置只存本机，不上传云端</span>
-  <button class="primary" id="save">保存设置</button>
-</div>
-
+  </main>
 </div>
 <script src="rules.js"></script>
 <script src="options.js"></script>
