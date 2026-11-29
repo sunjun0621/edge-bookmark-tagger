@@ -51,10 +51,28 @@ async function saveRecentBoth(prefix, kw) {
 // 标签全局共用：面板只负责标签/名称/用途，落点统一交给后台兜底文件夹。
 // FOLDERS/PREFIX_FOLDER 仍从后台刷新，只为得到完整的标签白名单。
 function applyFolders(list) {
-  if (!Array.isArray(list) || !list.length) return;
+  if (!Array.isArray(list) || !list.length) { buildFolderSelect(); return; }
   FOLDERS.length = 0;
   for (const g of list) FOLDERS.push({ name: g.name, prefixes: (g.prefixes || []).slice() });
   rebuildPrefixMap();
+  buildFolderSelect();
+}
+
+// 「存放文件夹」下拉：默认落到兜底文件夹，也可手动指定真实目录
+function buildFolderSelect() {
+  const sel = $('folder');
+  const cur = sel.value;
+  sel.innerHTML = '';
+  for (const f of FOLDERS) {
+    if (!f.name) continue;
+    const o = document.createElement('option');
+    o.value = f.name;
+    o.textContent = f.name;
+    sel.appendChild(o);
+  }
+  // 恢复上次选择；没有选项或选项已不存在则落兜底文件夹
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : CONST.FALLBACK_FOLDER;
+  if (![...sel.options].some(o => o.value === sel.value)) sel.selectedIndex = 0;
 }
 
 function refreshOut() {
@@ -310,7 +328,8 @@ $('save').addEventListener('click', async () => {
     title: tabInfo.title,
     prefix,
     name: $('name').value.trim() || CONST.UNNAMED,
-    kw: $('kw').value.trim() || CONST.KW_DEFAULT
+    kw: $('kw').value.trim() || CONST.KW_DEFAULT,
+    folder: $('folder').value || null
   });
   if (!res || !res.ok) {
     btn.disabled = false;
