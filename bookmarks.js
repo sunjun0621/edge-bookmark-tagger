@@ -147,13 +147,14 @@ async function findDuplicate(url, selfId) {
 }
 
 // node 可选：调用方手里已有书签节点时（如 onCreated 事件）直接传入，省一次 get 往返
-// 标签全局共用后，文件夹只作存放位置：所有新书签统一进兜底文件夹，
-// prefix 只参与标题标签，不再决定落点；folderOverride 也不再生效。
+// 标签全局共用后，文件夹只作存放位置：默认统一进兜底文件夹，
+// 用户在面板里手动指定 folderOverride 时按指定落点（不存在则回退兜底）。
 async function moveToFolder(nodeId, prefix, folderOverride, node) {
-  const folderName = prefix ? defaultFolderName() : null;
+  const idMap = await folderIds();
+  let folderName = (folderOverride && idMap[folderOverride]) ? folderOverride
+                   : (prefix ? defaultFolderName() : null);
   if (!folderName) return null;
-  const ids = await folderIds();
-  const target = ids[folderName];
+  const target = idMap[folderName];
   if (!target) return null;
   if (!node) { [node] = await chrome.bookmarks.get(nodeId); }
   if (node.parentId !== target) {
