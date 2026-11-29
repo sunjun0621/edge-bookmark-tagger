@@ -871,3 +871,41 @@ $('aiTest').addEventListener('click', async () => {
 
 load();
 loadFolders().then(() => { loadRules(); loadCats(); });
+
+// ── 左侧导航：滚动时高亮当前区块 ──────────────────────
+(function navSpy() {
+  const links = [...document.querySelectorAll('.nav a[data-nav]')];
+  if (!links.length) return;
+  const targets = links
+    .map(a => ({ a, el: document.getElementById((a.getAttribute('href') || '').slice(1)) }))
+    .filter(t => t.el);
+  if (!targets.length) return;
+  const setOn = (el) => {
+    for (const t of targets) t.a.classList.toggle('on', t.el === el);
+  };
+  // 点击：平滑滚动到目标区块
+  for (const t of targets) {
+    t.a.addEventListener('click', (e) => {
+      e.preventDefault();
+      t.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      history.replaceState(null, '', t.a.getAttribute('href'));
+    });
+  }
+  // 滚动：取最靠近吸顶栏顶部的区块作为当前项
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const line = 120;
+      let cur = targets[0].el;
+      for (const t of targets) {
+        if (t.el.getBoundingClientRect().top <= line) cur = t.el;
+      }
+      setOn(cur);
+    });
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
