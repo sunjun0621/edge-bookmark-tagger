@@ -66,58 +66,69 @@ $('reload').addEventListener('click', async () => {
   showOut('folderOut', lines.join('\n') || '未找到任何一级文件夹，请先导入整理后的书签文件。');
 });
 
-// ── 一键整理旧书签：预览 → 确认 → 分批执行（后台跑，页面可关）──
+// ── 书签整理 & 重复查验：三步流程（预览 → 执行 → 清重复）──
+// 交互约定：破坏性操作（批量删除）一律二次确认；每步结束给出明确的下一步提示
 let orgTimer = 0;
 
 function orgProgress(done, total, changed, moved, failed) {
   return `进度：${done} / ${total}（改名 ${changed}，挪位 ${moved}${failed ? '，失败 ' + failed : ''}）`;
 }
 
+// 设置按钮的启用状态：预览没通过不给执行，执行中不给再执行
+function setOrgState(state) {
+  $('orgStart').disabled = state !== 'ready';
+  $('orgPreview').disabled = state === 'running';
+  $('orgStop').style.display = state === 'running' ? '' : 'none';
+}
+
 $('orgPreview').addEventListener('click', async () => {
   const btn = $('orgPreview');
+  const old = btn.textContent;
   btn.disabled = true;
   btn.textContent = '扫描中…';
+  setOrgState('scanning');
   try {
     const r = await chrome.runtime.sendMessage({ type: 'organizePreview' });
     if (!r || !r.ok) throw new Error((r && r.msg) || '扫描失败');
-    const lines = [`共扫描到 ${r.total} 条可整理的书签（改名 ${r.willRename}、挪位 ${r.willMove}）。`];
+    const lines = [`第 ① 步 预览：共扫描到 ${r.total} 条可整理的书签（改名 ${r.willRename}、挪位 ${r.willMove}）。`];
     if (!r.total) {
       lines.push('没有需要整理的：都已格式化，或规则没命中（批量整理不用 AI）。');
-      $('orgStart').disabled = true;
+      lines.push('下一步：可点「③ 查验重复书签」检查重复网址。');
+      setOrgState('empty');
     } else {
       lines.push('示例（最多 50 条）：');
       for (const s of r.sample) {
         lines.push(`· ${s.oldTitle}  →  ${s.newTitle}${s.willMove ? '（挪位）' : ''}`);
       }
       if (r.total > r.sample.length) lines.push(`… 其余 ${r.total - r.sample.length} 条类似。`);
-      $('orgStart').disabled = false;
+      lines.push('下一步：确认无误点「② 开始整理」；不放心可再点一次预览。');
+      setOrgState('ready');
     }
     showOut('orgOut', lines.join('\n'));
   } catch (e) {
+    setOrgState('idle');
     showOut('orgOut', '扫描失败：' + ((e && e.message) || e));
   }
   btn.disabled = false;
-  btn.textContent = '预览将改动什么';
+  btn.textContent = old;
 });
 
 $('orgStart').addEventListener('click', async () => {
   const r = await chrome.runtime.sendMessage({ type: 'organizeStart' });
   if (!r || !r.ok) { showOut('orgOut', (r && r.msg) || '启动失败'); return; }
-  if (r.empty) { showOut('orgOut', '没有需要整理的书签'); return; }
-  $('orgStart').disabled = true;
-  $('orgStop').style.display = '';
-  showOut('orgOut', orgProgress(0, r.total, 0, 0, 0) + '\n任务在后台运行，关掉本页也不会中断。');
+  if (r.empty) { showOut('orgOut', '没有需要整理的书签'); setOrgState('empty'); return; }
+  setOrgState('running');
+  showOut('orgOut', orgProgress(0, r.total, 0, 0, 0) + '\n第 ② 步 整理中…任务在后台运行，关掉本页也不会中断。');
   // 轮询进度，跑完自动恢复按钮
   clearInterval(orgTimer);
   orgTimer = setInterval(async () => {
     const s = await chrome.runtime.sendMessage({ type: 'organizeStatus' });
     if (!s || !s.ok || s.none) { clearInterval(orgTimer); return; }
     showOut('orgOut', orgProgress(s.done, s.total, s.changed, s.moved, s.failed) +
-      (s.running ? '' : '\n整理完成。没命中的书签保持原状，可再点「预览」复查。'));
+      (s.running ? '' : '\n第 ② 步 完成。没命中的书签保持原状。\n下一步：点「③ 查验重复书签」清理重复网址。'));
     if (!s.running) {
       clearInterval(orgTimer);
-      $('orgStart').disabled = false;
-      $('orgStop').style.display = 'none';
+      setOrgState('idle');
       $('orgPreview').click();   // 跑完自动刷新预览，方便核对剩余
     }
   }, 500);
@@ -126,6 +137,112 @@ $('orgStart').addEventListener('click', async () => {
 $('orgStop').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'organizeStop' });
   showOut('orgOut', '已请求停止，当前批次跑完即停。');
+});
+
+// ── 重复书签查验：只读扫描 + 按需清理 ──
+function dupRow(it) {
+  // 每行：标题 + 删除按钮；用 DOM 构建避免把标题当 HTML 注入
+  const row = document.createElement('div');
+  row.className = 'rowline';
+  const span = document.createElement('span');
+  span.className = 'grow';
+  span.textContent = (it.title || '（无标题）') + '  ' + it.url;
+  row.appendChild(span);
+  const del = document.createElement('button');
+  del.className = 'mini warn';
+  del.textContent = '删除这条';
+  del.addEventListener('click', () => removeDups([it.id], del));
+  row.appendChild(del);
+  return row;
+}
+
+// 二次确认：第一次点只上膛（按钮变红并倒计时），再点才真删
+function armDelete(btn, label, ids) {
+  if (btn.dataset.armed === '1') {
+    clearTimeout(btn._armTimer);
+    delete btn.dataset.armed;
+    btn.classList.remove('armed');
+    btn.textContent = label;
+    removeDups(ids, btn);
+    return;
+  }
+  btn.dataset.armed = '1';
+  btn.classList.add('armed');
+  btn.textContent = '再点一次确认删除';
+  clearTimeout(btn._armTimer);
+  btn._armTimer = setTimeout(() => {
+    delete btn.dataset.armed;
+    btn.classList.remove('armed');
+    btn.textContent = label;
+  }, 6000);
+}
+
+async function removeDups(ids, btn) {
+  if (btn) btn.disabled = true;
+  const r = await chrome.runtime.sendMessage({ type: 'dupRemove', ids });
+  if (btn) btn.disabled = false;
+  if (!r || !r.ok) { showOut('dupOut', (r && r.msg) || '删除失败'); return; }
+  dupNote = r.failed && r.failed.length ? `已删除 ${r.removed} 条，${r.failed.length} 条没删掉：${r.failed.join('；')}` : `已删除 ${r.removed} 条`;
+  $('dupScan').click();   // 删完重新扫描，结果即最新
+}
+
+let dupNote = '';
+
+$('dupScan').addEventListener('click', async () => {
+  const btn = $('dupScan');
+  const old = btn.textContent;
+  const note = dupNote;
+  dupNote = '';
+  btn.disabled = true;
+  btn.textContent = '扫描中…';
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'dupScan' });
+    if (!r || !r.ok) throw new Error((r && r.msg) || '扫描失败');
+    const out = $('dupOut');
+    out.textContent = '';
+    out.style.display = '';
+    const head = document.createElement('div');
+    head.textContent = r.groupTotal
+      ? `第 ③ 步 重复查验：共 ${r.total} 条书签，发现 ${r.groupTotal} 组重复（涉及 ${r.dupCount} 条）。${note}`
+      : `第 ③ 步 重复查验：共 ${r.total} 条书签，没有发现重复的网址。${note}`;
+    out.appendChild(head);
+    const shown = r.groups || [];
+    // 统一操作：每组都保留第 1 条，一次删完全部重复
+    if (r.groupTotal) {
+      const rest = shown.reduce((n, g) => n + g.items.length - 1, 0);
+      const all = document.createElement('button');
+      all.className = 'mini warn';
+      const allLabel = `保留每组第 1 条，删除全部重复（共 ${rest} 条）`;
+      all.textContent = allLabel;
+      all.addEventListener('click', () => armDelete(all, allLabel,
+        shown.flatMap(g => g.items.slice(1).map(x => x.id))));
+      out.appendChild(all);
+    }
+    for (const g of shown) {
+      const box = document.createElement('div');
+      box.className = 'grp';
+      const gt = document.createElement('div');
+      gt.textContent = `· ${g.items.length} 条同址：${g.key}　`;
+      const delRest = document.createElement('button');
+      delRest.className = 'mini warn';
+      const gLabel = `保留第 1 条，删其余 ${g.items.length - 1} 条`;
+      delRest.textContent = gLabel;
+      delRest.addEventListener('click', () => armDelete(delRest, gLabel, g.items.slice(1).map(x => x.id)));
+      gt.appendChild(delRest);
+      box.appendChild(gt);
+      for (const it of g.items) box.appendChild(dupRow(it));
+      out.appendChild(box);
+    }
+    if (r.groupTotal > shown.length) {
+      const more = document.createElement('div');
+      more.textContent = `… 其余 ${r.groupTotal - shown.length} 组类似（本页只列出前 50 组，处理完再扫一次）。`;
+      out.appendChild(more);
+    }
+  } catch (e) {
+    showOut('dupOut', '扫描失败：' + ((e && e.message) || e));
+  }
+  btn.disabled = false;
+  btn.textContent = old;
 });
 
 // ── 规则导入导出 ───────────────────────────
