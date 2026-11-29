@@ -126,6 +126,14 @@
                       background: var(--bg); color: var(--faint); border: 1px solid var(--line); }
   .rule-item .r-tag.mine { color: var(--accent); border-color: var(--accent); }
   .rule-item button { padding: 3px 8px; font-size: 11.5px; }
+  button.mini { padding: 2px 8px; font-size: 11.5px; border-radius: 4px; background: var(--card);
+                border: 1px solid var(--line); color: var(--fg); flex: 0 0 auto; margin-left: 6px; }
+  button.mini.warn { color: var(--danger); border-color: var(--danger); }
+  button.mini.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .out .rowline { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+  .out .rowline .grow { flex: 1; min-width: 0; word-break: break-all; }
+  .out .grp { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .out .grp:first-of-type { border-top: 0; }
   .rule-empty { padding: 18px; text-align: center; color: var(--faint); font-size: 12.5px; }
   .rule-form { display: none; gap: 8px; align-items: center; flex-wrap: wrap;
                margin-top: 8px; padding: 10px; background: var(--bg);
@@ -281,13 +289,15 @@
 
   <div class="block">
     <div class="block-h">一键整理旧书签</div>
-    <div class="hint" style="margin:0 0 6px">把已有书签也按同样的规则改名为【标签】格式并平铺进「其他｜归档」。只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
+    <div class="hint" style="margin:0 0 6px">按顺序三步：先预览要改什么 → 确认后批量整理 → 最后查验并清理重复网址。整理只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
     <div class="row" style="flex-wrap:wrap">
-      <button class="ghost" id="orgPreview">预览将改动什么</button>
-      <button class="primary" id="orgStart" disabled>开始整理</button>
+      <button class="ghost" id="orgPreview">① 预览将改动什么</button>
+      <button class="primary" id="orgStart" disabled>② 开始整理</button>
       <button class="ghost" id="orgStop" style="display:none">停止</button>
+      <button class="ghost" id="dupScan">③ 查验重复书签</button>
     </div>
     <div class="out" id="orgOut" style="display:none"></div>
+    <div class="out" id="dupOut" style="display:none"></div>
   </div>
 
   <div class="block">
