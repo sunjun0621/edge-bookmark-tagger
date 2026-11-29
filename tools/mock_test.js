@@ -93,6 +93,13 @@ function makeChrome(store, storage) {
         store.fire('created');
         return n;
       },
+      async remove(id) {
+        const n = store.find(id);
+        if (!n) throw new Error('节点不存在 ' + id);
+        const old = store.find(n.parentId);
+        old.children = old.children.filter(x => x.id !== id);
+        store.fire('removed');
+      },
       onCreated: wrap('created'),
       onRemoved: wrap('removed'),
       onChanged: wrap('changed')
@@ -186,7 +193,7 @@ function send(store, msg) {
   ok(r.prefix === '音乐', 'preview 降级命中用户关键词规则「音乐」：' + r.prefix);
   r = await send(store, { type: 'apply', url: 'https://m2.example.com/', title: '某音乐站2', prefix: '音乐', name: '某音乐站2', kw: '收听', folder: '音乐｜音频' });
   const m2 = store.all().find(n => n.url === 'https://m2.example.com/');
-  eq(m2.parentId, store.bar.children.find(n => n.title === '其他｜归档').id, '标签全局共用后新书签统一落兜底文件夹');
+  eq(m2.parentId, store.bar.children.find(n => n.title === '音乐｜音频').id, '面板指定 folder 时按指定落点');
 
   console.log('\n[5] 文件夹改名');
   r = await send(store, { type: 'folderRename', old: '音乐｜音频', name: '影音丨音频' });
@@ -211,7 +218,7 @@ function send(store, msg) {
   ok(!!created, '书签已创建');
   eq(created.title, '【工具】技术问答页', '标题已格式化');
   const workId = store.bar.children.find(n => n.title === '其他｜归档').id;
-  eq(created.parentId, workId, '面板指定 folder 也不生效，统一落「其他｜归档」');
+  eq(created.parentId, store.bar.children.find(n => n.title === '技术｜工具').id, '面板指定 folder 时落到指定目录');
 
   console.log('\n[8] Ctrl+D 自动归类（onCreated）');
   // 出厂零规则：预置一条用户域名规则供 Ctrl+D 降级命中
@@ -654,13 +661,13 @@ function send(store, msg) {
   const classifyJs = fs.readFileSync(DIR + 'classify.js', 'utf8');
   const popupHtml = fs.readFileSync(DIR + 'popup.html', 'utf8');
 
-  // 落点：moveToFolder 忽略 prefix 映射与 folderOverride，统一走兜底
-  ok(/const folderName\s*=\s*prefix\s*\?\s*defaultFolderName\(\)\s*:\s*null/.test(bmJs), '落点统一用 defaultFolderName，忽略 prefix 映射');
-  ok(!/folderOverride\s*\|\|\s*PREFIX_FOLDER/.test(bmJs), 'folderOverride 与类别映射不再决定落点');
+  // 落点：默认走兜底，用户在面板手动指定 folderOverride 时按指定落点
+  ok(/folderOverride && idMap\[folderOverride\]/.test(bmJs), '默认落兜底，指定 folderOverride 时按指定落点');
+  ok(!/folderOverride\s*\|\|\s*PREFIX_FOLDER/.test(bmJs), '类别映射不再决定落点');
 
-  // 面板与 AI 都不再传/收 folder
-  ok(!/id="folder"/.test(popupHtml), 'popup 去掉文件夹下拉');
-  ok(!/\bfolder:\s*\$\('folder'\)/.test(popupJs), 'apply 消息不再带 folder');
+  // 面板带存放文件夹下拉，AI 仍不传/收 folder
+  ok(/id="folder"/.test(popupHtml), 'popup 有存放文件夹下拉');
+  ok(/\bfolder:\s*\$\('folder'\)\.value\s*\|\|\s*null/.test(popupJs), 'apply 消息带用户所选文件夹');
   ok(!/type:\s*'suggest'[\s\S]{0,200}folder/.test(popupJs), 'AI 填入不再处理 folder');
   ok(!/可选文件夹/.test(classifyJs) && !/"folder":"\.\.\."/.test(classifyJs), 'AI 提示词不再要 folder');
   ok(!/folder:\s*s\.folder/.test(routerJs), 'suggest 响应不再返回 folder');
@@ -889,6 +896,27 @@ function send(store, msg) {
   ok(/organizePreview/.test(optJs) && /organizeStart/.test(optJs) && /organizeStop/.test(optJs), '设置页接了三个整理消息');
   ok(/setInterval/.test(optJs), '进度轮询显示');
   ok(/一键整理旧书签/.test(html), '设置页有整理入口');
+  ok(/dupScan/.test(optJs) && /查验重复书签/.test(html), '设置页有查验重复入口');
+
+  // 一键查验重复书签（只读，按 URL 归组）
+  st5.addBookmark('1', '重复页 A', 'https://dup.example/page/');
+  st5.addBookmark('1', '重复页 B', 'https://dup.example/page#frag');
+  st5.addBookmark('1', '不重复页', 'https://only.example/x');
+  const ds = await send(st5, { type: 'dupScan' });
+  ok(ds.ok && ds.groupTotal === 1, '查验重复：1 组重复');
+  eq(ds.dupCount, 2, '重复涉及 2 条（末尾斜杠与 #hash 视为同址）');
+  eq(ds.groups[0].items.length, 2, '同组 2 条');
+
+  // 删除：单条 + 整组（保留第 1 条），不存在/目录节点报失败
+  const g0 = ds.groups[0].items;
+  const rm1 = await send(st5, { type: 'dupRemove', ids: [g0[0].id] });
+  ok(rm1.ok && rm1.removed === 1 && rm1.failed.length === 0, '单条删除成功');
+  const rmBad = await send(st5, { type: 'dupRemove', ids: [g0[1].id, 'n99999'] });
+  ok(rmBad.ok && rmBad.removed === 1 && rmBad.failed.length === 1, '无效 id 记入 failed 不中断');
+  const rmNone = await send(st5, { type: 'dupRemove', ids: [] });
+  ok(!rmNone.ok, '空 ids 被拒');
+  const ds2 = await send(st5, { type: 'dupScan' });
+  ok(ds2.groupTotal === 0, '删除后重复清零');
 
   // ── [30] 规则体检（只读诊断：无效/可疑规则）
   console.log('\n[30] 规则体检');
