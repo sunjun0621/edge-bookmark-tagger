@@ -895,7 +895,7 @@ function send(store, msg) {
   // UI 静态断言
   ok(/organizePreview/.test(optJs) && /organizeStart/.test(optJs) && /organizeStop/.test(optJs), '设置页接了三个整理消息');
   ok(/setInterval/.test(optJs), '进度轮询显示');
-  ok(/一键整理旧书签/.test(html), '设置页有整理入口');
+  ok(/整理与查重/.test(html), '设置页有整理入口');
   ok(/dupScan/.test(optJs) && /查验重复书签/.test(html), '设置页有查验重复入口');
 
   // 一键查验重复书签（只读，按 URL 归组）
