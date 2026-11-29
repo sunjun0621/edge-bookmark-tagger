@@ -335,12 +335,12 @@ async function applyFromPanel(msg) {
   }
 
   // 标签全局共用：新标签记入白名单（值沿用兜底文件夹名，只为兼容旧结构），
-  // 落点由 moveToFolder 统一决定，msg.folder 不再参与
+  // 落点默认由 moveToFolder 统一决定；用户在面板手动选了文件夹（msg.folder）则按指定落点
   if (msg.prefix && !PREFIX_FOLDER[msg.prefix] && !(msg.prefix in CUSTOM_PREFIX)) {
     CUSTOM_PREFIX[msg.prefix] = CONST.FALLBACK_FOLDER;
     await saveCustoms();
   }
-  const folder = await moveToFolder(id, msg.prefix, null);
+  const folder = await moveToFolder(id, msg.prefix, msg.folder || null);
   return { ok: true, id, title: newTitle, folder, custom: !!CUSTOM_PREFIX[msg.prefix] };
 }
 
@@ -834,6 +834,56 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (organizeJob && !organizeJob.finished) organizeJob.stopped = true;
         sendResponse({ ok: true });
         return;
+
+      // ── 一键查验重复书签（只读不改）──
+      // 按 URL 归组：忽略末尾斜杠与 #hash，同址多条即算重复
+      case 'dupScan': {
+        const tree = await chrome.bookmarks.getTree();
+        const groups = {};
+        let total = 0;
+        const walk = (nodes) => {
+          for (const n of nodes) {
+            if (!n.url) { if (n.children) walk(n.children); continue; }
+            if (!/^https?:/i.test(n.url)) continue;
+            total++;
+            const key = n.url.replace(/#.*$/, '').replace(/\/+$/, '');
+            (groups[key] = groups[key] || []).push({ id: n.id, title: n.title, url: n.url });
+          }
+        };
+        walk(tree);
+        const dups = Object.entries(groups)
+          .filter(([, arr]) => arr.length > 1)
+          .map(([key, arr]) => ({ key, items: arr }))
+          .sort((a, b) => b.items.length - a.items.length);
+        sendResponse({
+          ok: true,
+          total,
+          dupCount: dups.reduce((s, g) => s + g.items.length, 0),
+          groups: dups.slice(0, 50),
+          groupTotal: dups.length
+        });
+        return;
+      }
+
+      // 删除指定书签（查验重复结果里的删除操作，逐条校验存在性）
+      case 'dupRemove': {
+        const ids = Array.isArray(msg.ids) ? msg.ids : [];
+        if (!ids.length) { sendResponse({ ok: false, msg: '没有指定要删除的书签' }); return; }
+        let removed = 0;
+        const failed = [];
+        for (const id of ids) {
+          try {
+            const [n] = await chrome.bookmarks.get(id);
+            if (!n || !n.url) throw new Error('不是书签');
+            await chrome.bookmarks.remove(id);
+            removed++;
+          } catch (e) {
+            failed.push(id + '：' + ((e && e.message) || e));
+          }
+        }
+        sendResponse({ ok: true, removed, failed });
+        return;
+      }
 
       // ── AI 连通性测试 ───────────────────────────
       case 'aiTest': {
