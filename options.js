@@ -879,9 +879,17 @@ loadFolders().then(() => { loadRules(); loadCats(); });
     for (const t of targets) t.a.classList.toggle('on', t.el === curS.val);
   });
   // 点击：平滑滚动到目标区块
+  // 页面不够长时目标滚不到顶，滚动判定会指向别的区块；点击后先锁定高亮，
+  // 等用户自己开始滚动，再交还给滚动判定
+  let sticky = null;
+  const unlock = () => { sticky = null; };
+  window.addEventListener('wheel', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
+  window.addEventListener('keydown', unlock);
   for (const t of targets) {
     t.a.addEventListener('click', (e) => {
       e.preventDefault();
+      sticky = t.el;
       t.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       history.replaceState(null, '', t.a.getAttribute('href'));
       curS.val = t.el;
@@ -894,6 +902,7 @@ loadFolders().then(() => { loadRules(); loadCats(); });
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
+      if (sticky) return;
       const line = 120;
       let cur = targets[0].el;
       for (const t of targets) {
