@@ -1,3 +1,6 @@
+// VanJS（vendor/van.min.js，官方 ESM 原样）：只用来把「字段 → 预览」的同步改成状态驱动
+import van from './vendor/van.min.js';
+
 const $ = id => document.getElementById(id);
 let tabInfo = { url: '', title: '' };
 let allPrefixes = [];
@@ -75,25 +78,39 @@ function buildFolderSelect() {
   if (![...sel.options].some(o => o.value === sel.value)) sel.selectedIndex = 0;
 }
 
+// ── 三个字段 → 预览：状态驱动 ──
+// 输入事件只把值写进 state；标题、字数、提示由 derive 自动跟随，不再手工写 textContent
+const sPrefix = van.state(''), sName = van.state(''), sKw = van.state('');
+const sReady = van.state(false);   // 首次 refreshOut 之前保持页面自带的占位「—」
+const outTitle = van.derive(() => buildTitle(sPrefix.val, sName.val || CONST.UNNAMED, sKw.val || CONST.KW_DEFAULT));
+const outNote = van.derive(() => {
+  const title = outTitle.val;
+  if (!sPrefix.val) return '';
+  if (sKw.val && title.indexOf('｜') < 0) return '关键词与名称重叠，已省略「｜关键词」';
+  if (sName.val && title.indexOf(sName.val) < 0) return '名称尾部重复的关键词已剪掉';
+  return '';
+});
+// 提示条有「固定」态（保存结果 / 不支持页面）：固定时以 setNote 的文字为准，不被字段变化覆盖
+const noteS = van.state({ text: '', fixed: false });
+van.derive(() => { $('out').textContent = sReady.val ? outTitle.val : '—'; });
+van.derive(() => { $('nameCnt').textContent = sName.val.length + '/' + CONST.NAME_MAX; });
+van.derive(() => {
+  const n = noteS.val;
+  $('note').textContent = n.fixed ? n.text : (outNote.val || n.text);
+  $('note').dataset.mode = n.fixed ? 'fixed' : '';
+});
+
 function refreshOut() {
-  const p = $('prefix').value.trim();
-  const n = $('name').value.trim();
-  const k = $('kw').value.trim();
-  const title = buildTitle(p, n || CONST.UNNAMED, k || CONST.KW_DEFAULT);
-  $('out').textContent = title;
-  $('nameCnt').textContent = n.length + '/' + CONST.NAME_MAX;
-  const note = $('note');
-  if (note.dataset.mode === 'fixed') return;      // 保存结果 / 不支持页面：不被覆盖
-  if (!p) { note.textContent = ''; return; }
-  if (k && title.indexOf('｜') < 0) note.textContent = '关键词与名称重叠，已省略「｜关键词」';
-  else if (n && title.indexOf(n) < 0) note.textContent = '名称尾部重复的关键词已剪掉';
-  else note.textContent = '';
+  sPrefix.val = $('prefix').value.trim();
+  sName.val = $('name').value.trim();
+  sKw.val = $('kw').value.trim();
+  sReady.val = true;
+  // 未固定的提示（如「AI 已填好」）在下一次字段变化时让位给自动提示
+  if (!noteS.val.fixed && noteS.val.text) noteS.val = { text: '', fixed: false };
 }
 
 function setNote(text, fixed) {
-  const note = $('note');
-  note.textContent = text;
-  note.dataset.mode = fixed ? 'fixed' : '';
+  noteS.val = { text, fixed: !!fixed };
 }
 
 // 填充两个下拉：标签 + 用途（历史用过的）。标签全局共用，不再按文件夹分组。

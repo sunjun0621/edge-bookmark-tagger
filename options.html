@@ -67,6 +67,11 @@
   .card-h .hint-inline { font-weight: 400; font-size: 12.5px; color: var(--fg-2); }
   .card-b { padding: 12px 18px 16px; }
   .card-b > .hint { margin-top: 10px; }
+  /* 一张卡片里放多个小节：小节标题上方加分隔线 */
+  .card-b + .card-h { border-top: 1px solid var(--line-2); margin-top: 2px; padding-top: 12px; }
+  /* 卡片内嵌的折叠小节：去掉外框，只留分隔线 */
+  .card details { margin: 0; border: 0; border-top: 1px solid var(--line-2); box-shadow: none; border-radius: 0; }
+  .card .sub-h { font-size: 13.5px; font-weight: 600; margin: 6px 0 2px; }
 
   /* ── 表单控件 ──────────────────────────────────────── */
   .fld { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
@@ -241,14 +246,9 @@
   <aside class="nav">
     <div class="brand"><span class="logo">书</span><b>书签归类</b></div>
     <a href="#sec-basic" data-nav>基础设置</a>
-    <a href="#sec-folders" data-nav>文件夹</a>
-    <a href="#sec-tags" data-nav>标签</a>
-    <a href="#sec-rules" data-nav>规则</a>
-    <a href="#sec-ai" data-nav>AI</a>
-    <a href="#sec-backup" data-nav>备份</a>
-    <a href="#sec-tools" data-nav>整理查重</a>
-    <a href="#sec-try" data-nav>测试</a>
-    <a href="#sec-check" data-nav>检查</a>
+    <a href="#sec-tags" data-nav>标签与规则</a>
+    <a href="#sec-ai" data-nav>AI 自动识别</a>
+    <a href="#sec-tools" data-nav>整理与查重</a>
     <a href="#sec-help" data-nav>说明</a>
     <div class="nav-h">关于</div>
     <div class="nav-ver">版本 v<span id="ver"></span></div>
@@ -279,9 +279,7 @@
         </select>
       </div>
     </div>
-  </section>
 
-  <section class="card" id="sec-folders">
     <div class="card-h"><span class="t">存放文件夹</span>
       <span class="hint-inline">只是书签的实际存放目录，不参与分类</span></div>
     <div class="card-b">
@@ -292,6 +290,8 @@
       <div class="err" id="fdErr"></div>
       <div id="fdList"></div>
       <div class="hint">新收藏统一放进「其他｜归档」；这里只管理真实书签目录，标签与文件夹无关。</div>
+      <div class="row"><button class="ghost" id="reload">查看文件夹是否齐全</button></div>
+      <div class="out" id="folderOut" style="display:none"></div>
     </div>
   </section>
 
@@ -312,9 +312,8 @@
       <div class="cat-chips" id="catList"></div>
       <div class="hint">标签共用、不分文件夹；点一下标签可以改名、加自动识别规则或删除。删除只影响以后的归类，已有书签不会动。</div>
     </div>
-  </section>
 
-  <details id="sec-rules">
+  <details>
     <summary>归类规则<span class="s-sub">AI 优先；规则只在 AI 失败时作备用</span></summary>
     <div class="block">
       <div class="rule-bar">
@@ -342,7 +341,27 @@
       <div class="out" id="ruleDocOut" style="display:none"></div>
       <div class="hint">出厂带 4 个标签（工作/生活/工具/其他）和 4 条示例规则，作为 AI 失败时的离线兜底；这里可以增删你自己的规则。也可以在上面标签池里点标签加规则。</div>
     </div>
+    <div class="block">
+      <div class="sub-h">测试一下</div>
+      <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
+      <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
+      <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
+      <div class="row"><button class="primary" id="test">测试</button></div>
+      <div class="out" id="testOut" style="display:none"></div>
+    </div>
+    <div class="block">
+      <div class="sub-h">备份与恢复规则</div>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="ghost" id="expBtn">导出规则文件</button>
+        <button class="ghost" id="impBtn">从文件导入</button>
+        <button class="ghost" id="ruleReset">恢复出厂设置</button>
+        <input type="file" id="impFile" accept=".json,application/json" style="display:none">
+      </div>
+      <div class="hint">导入只增加规则，不改你的标签和文件夹。「恢复出厂设置」会清掉你自己新增/修改的规则与标签改名，回到出厂状态（4 个标签 + 4 条示例规则）；已有书签和自建标签不受影响。</div>
+      <div class="out" id="impOut" style="display:none"></div>
+    </div>
   </details>
+  </section>
 
   <details id="sec-ai">
     <summary>AI 自动识别<span class="s-sub">先问 AI 判断标签，失败才用规则</span></summary>
@@ -361,20 +380,6 @@
     </div>
   </details>
 
-  <details id="sec-backup">
-    <summary>备份与恢复规则<span class="s-sub">规则文件可导出、可导入</span></summary>
-    <div class="block">
-      <div class="row" style="flex-wrap:wrap">
-        <button class="ghost" id="expBtn">导出规则文件</button>
-        <button class="ghost" id="impBtn">从文件导入</button>
-        <button class="ghost" id="ruleReset">恢复出厂设置</button>
-        <input type="file" id="impFile" accept=".json,application/json" style="display:none">
-      </div>
-      <div class="hint">导入只增加规则，不改你的标签和文件夹。「恢复出厂设置」会清掉你自己新增/修改的规则与标签改名，回到出厂状态（4 个标签 + 4 条示例规则）；已有书签和自建标签不受影响。</div>
-      <div class="out" id="impOut" style="display:none"></div>
-    </div>
-  </details>
-
   <section class="card" id="sec-tools">
     <div class="card-h"><span class="t">整理与查重</span>
       <span class="hint-inline">批量整理旧书签 · 查验并清理重复网址</span></div>
@@ -390,26 +395,6 @@
       <div class="out" id="dupOut" style="display:none"></div>
     </div>
   </section>
-
-  <details id="sec-try">
-    <summary>测试一下<span class="s-sub">填个网址，走真实判定流程</span></summary>
-    <div class="block">
-      <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
-      <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
-      <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
-      <div class="row"><button class="primary" id="test">测试</button></div>
-      <div class="out" id="testOut" style="display:none"></div>
-    </div>
-  </details>
-
-  <details id="sec-check">
-    <summary>检查<span class="s-sub">文件夹是否齐全</span></summary>
-    <div class="block">
-      <div class="row"><button class="ghost" id="reload">查看文件夹是否齐全</button></div>
-      <div class="out" id="folderOut" style="display:none"></div>
-      <div class="hint">规则库在 <span class="mono">rules.js</span>。改过文件后到 edge://extensions 点「重新加载」。</div>
-    </div>
-  </details>
 
   <details id="sec-help">
     <summary>使用说明<span class="s-sub">书签长什么样 · 为什么会这样</span></summary>
@@ -430,6 +415,6 @@
   </main>
 </div>
 <script src="rules.js"></script>
-<script src="options.js"></script>
+<script type="module" src="options.js"></script>
 </body>
 </html>

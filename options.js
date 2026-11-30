@@ -1,5 +1,9 @@
+// VanJS（vendor/van.min.js，官方 ESM 原样）：只把「状态 → DOM」的同步改成状态驱动
+import van from './vendor/van.min.js';
+
 const $ = id => document.getElementById(id);
-let FOLDER_LIST = [];
+// null = 后台数据还没回来（保持列表空白，与改造前一致）
+const FOLDER_LIST = van.state(null);
 
 function el(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -14,10 +18,13 @@ function showOut(id, text) {
   box.style.display = 'block';
 }
 
+// 「已保存」提示：亮 / 灭是一个状态，1500ms 后自动熄灭
+const savedS = van.state(false);
+van.derive(() => $('saved').classList.toggle('on', savedS.val));
+
 function flashSaved() {
-  const s = $('saved');
-  s.classList.add('on');
-  setTimeout(() => s.classList.remove('on'), 1500);
+  savedS.val = true;
+  setTimeout(() => { savedS.val = false; }, 1500);
 }
 
 // 与后台 router.js 的 CFG_KEYS 同集合：这里只读表单真正用到的键，
@@ -157,25 +164,26 @@ function dupRow(it) {
   return row;
 }
 
-// 二次确认：第一次点只上膛（按钮变红并倒计时），再点才真删
+// 二次确认：第一次点只上膛（按钮变红并倒计时），再点才真删。
+// 「上膛」放进 state，按钮的红字样式与文字由 hydrate 跟随；按钮随下次扫描重建，断开即回收
 function armDelete(btn, label, ids) {
-  if (btn.dataset.armed === '1') {
+  if (!btn._arm) {
+    btn._arm = van.state(false);
+    van.hydrate(btn, dom => {
+      dom.classList.toggle('armed', btn._arm.val);
+      dom.textContent = btn._arm.val ? '再点一次确认删除' : label;
+      return dom;
+    });
+  }
+  if (btn._arm.val) {
     clearTimeout(btn._armTimer);
-    delete btn.dataset.armed;
-    btn.classList.remove('armed');
-    btn.textContent = label;
+    btn._arm.val = false;
     removeDups(ids, btn);
     return;
   }
-  btn.dataset.armed = '1';
-  btn.classList.add('armed');
-  btn.textContent = '再点一次确认删除';
+  btn._arm.val = true;
   clearTimeout(btn._armTimer);
-  btn._armTimer = setTimeout(() => {
-    delete btn.dataset.armed;
-    btn.classList.remove('armed');
-    btn.textContent = label;
-  }, 6000);
+  btn._armTimer = setTimeout(() => { btn._arm.val = false; }, 6000);
 }
 
 async function removeDups(ids, btn) {
@@ -292,55 +300,58 @@ $('impFile').addEventListener('change', async () => {
 
 // ── 标签池（查询 / 新增 / 删除）─────────
 // 标签全局共用，不按文件夹分组；按使用频率与名称排序，点 chip 弹删除菜单。
-let CATS = [];
+const CATS = van.state(null);
 
 async function loadCats() {
   const r = await chrome.runtime.sendMessage({ type: 'catList' });
-  CATS = (r && r.items) || [];
-  renderCats();
+  CATS.val = (r && r.items) || [];
 }
 
-function renderCats() {
-  const box = $('catList');
-  const q = ($('catSearch').value || '').trim().toLowerCase();
-  const onlyMine = $('catOnlyMine').checked;
-  let items = CATS;
-  if (onlyMine) items = items.filter(x => !x.builtin);
+// ── 列表渲染：声明式 ──
+// 数据（CATS / 搜索词 / 只看自己加的）放进 state，条目由 derive 自动算出，
+// 列表 DOM 只在条目变化时重建；输入事件只改状态（搜索仍走防抖）
+const catQS = van.state(''), catMineS = van.state(false);
+
+const catItems = van.derive(() => {
+  if (CATS.val === null) return null;
+  const q = catQS.val;
+  let items = CATS.val;
+  if (catMineS.val) items = items.filter(x => !x.builtin);
   if (q) items = items.filter(x => x.name.toLowerCase().includes(q));
-
-  $('catCount').textContent = q
-    ? '匹配 ' + items.length + ' / ' + CATS.length + ' 个标签'
-    : '共 ' + items.length + ' 个标签';
-
-  // 重建前记住滚动位置：增改一个标签后不该把列表弹回顶部（搜索时回到顶部反而合理）
-  const scrollTop = box.scrollTop;
-  box.innerHTML = '';
-  const frag = document.createDocumentFragment();
-
-  if (!items.length) {
-    const d = el('div', 'cat-empty',
-      q ? '没有匹配的标签' : (onlyMine ? '你还没有自己加过标签' : '还没有标签'));
-    frag.appendChild(d);
-    box.appendChild(frag);
-    if (!q) box.scrollTop = scrollTop;
-    return;
-  }
-
   // 自己的在前 → 用得多的在前 → 同名按名称，稳定且好找
-  items = items.slice().sort((a, b) =>
+  return items.slice().sort((a, b) =>
     (a.builtin === b.builtin) ? ((b.rules || 0) - (a.rules || 0) || a.name.localeCompare(b.name, 'zh'))
                              : (a.builtin ? 1 : -1));
-  for (const x of items) {
-    const chip = el('button', 'cat-chip' + (x.builtin ? '' : ' mine'), x.name);
-    chip.type = 'button';
-    chip.dataset.cat = x.name;
-    chip.title = '点击删除这个标签';
-    chip.addEventListener('click', () => toggleCatPop(x, chip));
-    frag.appendChild(chip);
+});
+
+van.derive(() => {
+  if (catItems.val === null) return;
+  const q = catQS.val, onlyMine = catMineS.val;
+  const items = catItems.val;
+  $('catCount').textContent = q
+    ? '匹配 ' + items.length + ' / ' + CATS.val.length + ' 个标签'
+    : '共 ' + items.length + ' 个标签';
+
+  const box = $('catList');
+  // 重建前记住滚动位置：增改一个标签后不该把列表弹回顶部（搜索时回到顶部反而合理）
+  const scrollTop = box.scrollTop;
+  if (!items.length) {
+    box.replaceChildren(van.tags.div({ class: 'cat-empty' },
+      q ? '没有匹配的标签' : (onlyMine ? '你还没有自己加过标签' : '还没有标签')));
+  } else {
+    box.replaceChildren(...items.map(x => {
+      const chip = van.tags.button({
+        type: 'button',
+        class: 'cat-chip' + (x.builtin ? '' : ' mine'),
+        'data-cat': x.name,
+        title: '点击删除这个标签',
+        onclick: () => toggleCatPop(x, chip)
+      }, x.name);
+      return chip;
+    }));
   }
-  box.appendChild(frag);
   if (!q) box.scrollTop = scrollTop;
-}
+});
 
 // ── 标签操作浮层 ────────────────────────────
 let catPopFor = null;   // 当前浮层对应的标签
@@ -451,7 +462,7 @@ function toggleCatPop(x, anchor) {
     pop.appendChild(hint);
 
     // 3) 合并到另一个标签：规则全部迁过去，旧标签消失（旧书签标题不动）
-    const others = CATS.filter(c => c.name !== x.name
+    const others = (CATS.val || []).filter(c => c.name !== x.name
       && c.name !== CONST.UNKNOWN_PREFIX && c.name !== CONST.DUP_PREFIX);
     if (others.length) {
       pop.appendChild(el('div', 'p-h', '合并到另一个标签'));
@@ -528,14 +539,14 @@ function placeCatPopSoon() {
 document.addEventListener('scroll', () => { if (catPopFor) placeCatPopSoon(); }, { passive: true, capture: true });
 window.addEventListener('resize', () => { if (catPopFor) placeCatPopSoon(); });
 
-// 搜索框防抖：标签与规则都有几百条，每敲一个键就全量重建 DOM 会卡
+// 搜索框防抖：标签与规则都有几百条，每敲一个键就全量重建 DOM 会卡（防抖后再改状态）
 function debounce(fn, wait) {
   let t;
   return function () { clearTimeout(t); t = setTimeout(fn, wait); };
 }
-const renderCatsSoon = debounce(renderCats, 120);
-$('catSearch').addEventListener('input', renderCatsSoon);
-$('catOnlyMine').addEventListener('change', renderCats);
+const catSearchSoon = debounce(() => { catQS.val = $('catSearch').value.trim().toLowerCase(); }, 120);
+$('catSearch').addEventListener('input', catSearchSoon);
+$('catOnlyMine').addEventListener('change', () => { catMineS.val = $('catOnlyMine').checked; });
 
 $('catAdd').addEventListener('click', async () => {
   const err = $('catErr');
@@ -555,61 +566,46 @@ $('catName').addEventListener('keydown', e => { if (e.key === 'Enter') $('catAdd
 // 标签池不再有「放进文件夹」下拉，函数保留为空以兼容 loadFolders 的调用
 function buildFolderSelects() {}
 
-// ── 一级文件夹 ─────────────────────────────
-function renderFolders() {
+// ── 一级文件夹：声明式，FOLDER_LIST 变了才重建；每行的错误信息是该行自己的 state ──
+van.derive(() => {
+  const list = FOLDER_LIST.val;
+  if (list === null) return;
   const box = $('fdList');
-  box.innerHTML = '';
-  if (!FOLDER_LIST.length) { box.textContent = '暂无文件夹，请先新建一个'; return; }
-  for (const g of FOLDER_LIST) {
-    const row = el('div', 'fd-row');
-    const inp = el('input');
-    inp.type = 'text';
-    inp.value = g.name;
-    inp.spellcheck = false;
-    const meta = el('span', 'fd-meta', '存放目录');
-    const save = el('button', 'ghost', '保存');
-    save.type = 'button';
-    const del = el('button', 'ghost', '删除');
-    del.type = 'button';
-    const err = el('div', 'err');
-
-    save.addEventListener('click', async () => {
-      err.textContent = '';
+  if (!list.length) { box.replaceChildren('暂无文件夹，请先新建一个'); return; }
+  box.replaceChildren(...list.map(g => {
+    const errS = van.state('');
+    const inp = van.tags.input({ type: 'text', value: g.name, spellcheck: false });
+    const save = van.tags.button({ type: 'button', class: 'ghost', onclick: async () => {
+      errS.val = '';
       const want = inp.value;
       const r = await chrome.runtime.sendMessage({ type: 'folderRename', old: g.name, name: want });
-      if (!r || !r.ok) { err.textContent = (r && r.msg) || '改名失败'; return; }
+      if (!r || !r.ok) { errS.val = (r && r.msg) || '改名失败'; return; }
       await loadFolders();
       $('fdErr').className = 'err ok';
       $('fdErr').textContent = '已改名为「' + want.trim().replace(/丨/g, '｜') + '」';
-    });
-
-    del.addEventListener('click', async () => {
+    } }, '保存');
+    const del = van.tags.button({ type: 'button', class: 'ghost', onclick: async () => {
       if (!confirm('「' + g.name + '」将从配置中移除；书签栏里的真实目录与已存书签不会删除。继续？')) return;
       const r = await chrome.runtime.sendMessage({ type: 'folderDel', name: g.name });
-      if (!r || !r.ok) { err.textContent = (r && r.msg) || '删除失败'; return; }
+      if (!r || !r.ok) { errS.val = (r && r.msg) || '删除失败'; return; }
       await loadFolders();
       $('fdErr').className = 'err ok';
       $('fdErr').textContent = '已移除「' + g.name + '」' + (r.moved ? '，其中 ' + r.moved + ' 个标签已移到「' + r.fallback + '」' : '');
-    });
-
-    row.appendChild(inp);
-    row.appendChild(meta);
-    row.appendChild(save);
-    row.appendChild(del);
-    row.appendChild(err);
-    box.appendChild(row);
-  }
-}
+    } }, '删除');
+    return van.tags.div({ class: 'fd-row' }, inp,
+      van.tags.span({ class: 'fd-meta' }, '存放目录'), save, del,
+      van.tags.div({ class: 'err' }, errS));
+  }));
+});
 
 async function loadFolders() {
   const r = await chrome.runtime.sendMessage({ type: 'folders' });
-  FOLDER_LIST = (r && r.folders) || [];
+  FOLDER_LIST.val = (r && r.folders) || [];
   if (Array.isArray(r && r.folders) && r.folders.length) {
     FOLDERS.length = 0;
     for (const g of r.folders) FOLDERS.push({ name: g.name, prefixes: (g.prefixes || []).slice() });
     rebuildPrefixMap();
   }
-  renderFolders();
   buildFolderSelects();
 }
 
@@ -624,27 +620,31 @@ $('fdAdd').addEventListener('click', async () => {
   err.className = 'err ok';
   err.textContent = '已新建「' + r.name + '」';
 });
-
 // ── 可视化规则编辑 ─────────────────────────
-let RULES = { domain: [], keyword: [], custom: {} };
-let ruleTab = 'domain';   // domain | keyword
+const RULES = van.state(null);
+const ruleTabS = van.state('domain');   // domain | keyword：当前标签页是一个状态，高亮由 derive 渲染
 let ruleEditing = null;   // null = 新增；否则是被编辑项的 key
 
-const isDomainTab = () => ruleTab === 'domain';
+const isDomainTab = () => ruleTabS.val === 'domain';
+
+van.derive(() => {
+  const d = ruleTabS.val === 'domain';
+  $('tabDomain').classList.toggle('on', d);
+  $('tabKeyword').classList.toggle('on', !d);
+});
 
 async function loadRules() {
   const r = await chrome.runtime.sendMessage({ type: 'rulesList' });
-  RULES = (r && r.ok) ? r : { domain: [], keyword: [], custom: {} };
-  renderRules();
+  RULES.val = (r && r.ok) ? r : { domain: [], keyword: [], custom: {} };
 }
 
 function prefixOptions() {
   const seen = new Set();
   const out = [];
   // FOLDER_LIST 是后台配置，没加载完时退回 rules.js 里的出厂 FOLDERS，避免下拉为空
-  const groups = (FOLDER_LIST && FOLDER_LIST.length) ? FOLDER_LIST : FOLDERS;
+  const groups = (FOLDER_LIST.val && FOLDER_LIST.val.length) ? FOLDER_LIST.val : FOLDERS;
   for (const g of groups) for (const p of g.prefixes) if (!seen.has(p)) { seen.add(p); out.push(p); }
-  for (const p of Object.keys(RULES.custom || {})) if (!seen.has(p)) { seen.add(p); out.push(p); }
+  for (const p of Object.keys((RULES.val || {}).custom || {})) if (!seen.has(p)) { seen.add(p); out.push(p); }
   return out;
 }
 
@@ -660,57 +660,52 @@ function fillPrefixSelect() {
   if (keep && prefixOptions().includes(keep)) sel.value = keep;
 }
 
-function renderRules() {
+// 规则列表：声明式。数据（RULES / 当前标签页 / 搜索词）都在 state 里，
+// 任一变化由 derive 重算条目并重建列表；改 / 删按钮的回调只调原有函数
+const ruleQS = van.state('');
+
+van.derive(() => {
+  const rules = RULES.val;
+  if (rules === null) return;
   const list = $('ruleList');
-  const q = ($('ruleSearch').value || '').trim().toLowerCase();
-  const all = isDomainTab() ? RULES.domain : RULES.keyword;
+  const q = ruleQS.val, dom = isDomainTab();
+  const all = dom ? rules.domain : rules.keyword;
   const items = q
-    ? all.filter(x => isDomainTab()
+    ? all.filter(x => dom
         ? (x.key + ' ' + x.name + ' ' + x.kw).toLowerCase().includes(q)
         : (x.re + ' ' + x.kw + ' ' + x.prefix).toLowerCase().includes(q))
     : all;
 
   // 同类别列表：增改一条规则后不要回到顶部（搜索时回到顶部是预期行为）
   const scrollTop = list.scrollTop;
-  list.innerHTML = '';
-  const frag = document.createDocumentFragment();
   $('ruleCount').textContent = q ? '匹配 ' + items.length + ' / ' + all.length : '共 ' + all.length + ' 条';
 
   if (!items.length) {
-    const d = el('div', 'rule-empty', q ? '没有匹配的规则' : '还没有规则，点「+ 新增规则」加一条');
-    frag.appendChild(d);
-    list.appendChild(frag);
+    list.replaceChildren(van.tags.div({ class: 'rule-empty' }, q ? '没有匹配的规则' : '还没有规则，点「+ 新增规则」加一条'));
     return;
   }
   // 域名规则无顺序语义，自己的排前面便于查看；
   // 关键词规则是「先命中先用」的顺序敏感判定，必须按真实匹配顺序显示（不排序），
   // 否则用户看不出自己加的规则实际排在内置规则之后、可能被挡住
-  const ordered = isDomainTab()
+  const ordered = dom
     ? items.slice().sort((a, b) => (a.builtin === b.builtin) ? 0 : (a.builtin ? 1 : -1))
     : items;
   let idx = 0;
-  for (const x of ordered) {
+  list.replaceChildren(...ordered.map(x => {
     idx++;
-    const row = el('div', 'rule-item');
-    const key = el('div', 'r-key', isDomainTab() ? x.key : '/' + x.re + '/');
-    const val = el('div', 'r-val', isDomainTab() ? '【' + x.prefix + '】' + x.name + '｜' + x.kw : '【' + x.prefix + '】' + (x.kw || ''));
-    const tag = el('span', 'r-tag' + (x.builtin ? '' : ' mine'),
-      isDomainTab() ? (x.builtin ? '内置' : '我的') : '#' + idx + (x.builtin ? ' 内置' : ' 我的'));
-    const edit = el('button', 'ghost', '改');
-    const del = el('button', 'ghost', '删');
-    edit.type = 'button'; del.type = 'button';
-    edit.addEventListener('click', () => openRuleForm(x));
-    del.addEventListener('click', () => delRule(x));
-    row.appendChild(key); row.appendChild(val); row.appendChild(tag);
-    row.appendChild(edit); row.appendChild(del);
-    frag.appendChild(row);
-  }
-  list.appendChild(frag);
+    return van.tags.div({ class: 'rule-item' },
+      van.tags.div({ class: 'r-key' }, dom ? x.key : '/' + x.re + '/'),
+      van.tags.div({ class: 'r-val' }, dom ? '【' + x.prefix + '】' + x.name + '｜' + x.kw : '【' + x.prefix + '】' + (x.kw || '')),
+      van.tags.span({ class: 'r-tag' + (x.builtin ? '' : ' mine') },
+        dom ? (x.builtin ? '内置' : '我的') : '#' + idx + (x.builtin ? ' 内置' : ' 我的')),
+      van.tags.button({ type: 'button', class: 'ghost', onclick: () => openRuleForm(x) }, '改'),
+      van.tags.button({ type: 'button', class: 'ghost', onclick: () => delRule(x) }, '删'));
+  }));
   if (!q) list.scrollTop = scrollTop;
-}
+});
 
-// 规则四百多条，键入时全量重建 DOM 会顿；防抖 120ms
-const renderRulesSoon = debounce(renderRules, 120);
+// 规则四百多条，键入时全量重建 DOM 会顿；防抖 120ms 后再改状态
+const ruleSearchSoon = debounce(() => { ruleQS.val = $('ruleSearch').value.trim().toLowerCase(); }, 120);
 
 function openRuleForm(item) {
   $('ruleErr').textContent = '';
@@ -785,17 +780,14 @@ async function delRule(x) {
 }
 
 function switchTab(t) {
-  ruleTab = t;
-  $('tabDomain').classList.toggle('on', t === 'domain');
-  $('tabKeyword').classList.toggle('on', t === 'keyword');
+  ruleTabS.val = t;
   $('ruleSearch').placeholder = t === 'domain' ? '搜索网址或名称…' : '搜索标题里的词…';
   closeRuleForm();
-  renderRules();
 }
 
 $('tabDomain').addEventListener('click', () => switchTab('domain'));
 $('tabKeyword').addEventListener('click', () => switchTab('keyword'));
-$('ruleSearch').addEventListener('input', renderRulesSoon);
+$('ruleSearch').addEventListener('input', ruleSearchSoon);
 $('ruleAdd').addEventListener('click', () => openRuleForm(null));
 $('rfSave').addEventListener('click', saveRule);
 $('rfCancel').addEventListener('click', closeRuleForm);
@@ -874,6 +866,7 @@ load();
 loadFolders().then(() => { loadRules(); loadCats(); });
 
 // ── 左侧导航：滚动时高亮当前区块 ──────────────────────
+// 「当前区块」是唯一的状态，高亮由 derive 渲染；点击和滚动都只改这个状态
 (function navSpy() {
   const links = [...document.querySelectorAll('.nav a[data-nav]')];
   if (!links.length) return;
@@ -881,15 +874,17 @@ loadFolders().then(() => { loadRules(); loadCats(); });
     .map(a => ({ a, el: document.getElementById((a.getAttribute('href') || '').slice(1)) }))
     .filter(t => t.el);
   if (!targets.length) return;
-  const setOn = (el) => {
-    for (const t of targets) t.a.classList.toggle('on', t.el === el);
-  };
+  const curS = van.state(targets[0].el);
+  van.derive(() => {
+    for (const t of targets) t.a.classList.toggle('on', t.el === curS.val);
+  });
   // 点击：平滑滚动到目标区块
   for (const t of targets) {
     t.a.addEventListener('click', (e) => {
       e.preventDefault();
       t.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       history.replaceState(null, '', t.a.getAttribute('href'));
+      curS.val = t.el;
     });
   }
   // 滚动：取最靠近吸顶栏顶部的区块作为当前项
@@ -904,7 +899,7 @@ loadFolders().then(() => { loadRules(); loadCats(); });
       for (const t of targets) {
         if (t.el.getBoundingClientRect().top <= line) cur = t.el;
       }
-      setOn(cur);
+      curS.val = cur;
     });
   };
   window.addEventListener('scroll', onScroll, { passive: true });
