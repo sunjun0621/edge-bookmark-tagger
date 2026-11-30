@@ -39,11 +39,11 @@
   .nav .brand .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent);
                       color: var(--accent-fg); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
   .nav .brand b { font-size: 14px; font-weight: 600; letter-spacing: .2px; }
-  .nav a { display: block; padding: 8px 10px; margin: 0 0 1px -10px; border-radius: var(--radius-sm);
+  .nav a { display: block; padding: 8px 10px; margin: 0 0 2px -10px; border-radius: var(--radius-sm);
            color: var(--fg-2); text-decoration: none; font-size: 13px; }
   .nav a:hover { background: var(--surface-2); color: var(--fg); }
   .nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
-  .nav .nav-h { font-size: 11px; color: var(--fg-3); margin: 16px 0 6px; }
+  .nav .nav-h { font-size: 11px; color: var(--fg-3); margin: 20px 0 8px; }
   .nav .nav-ver { padding: 4px 0; font-size: 12px; color: var(--fg-3); }
 
   .main { min-width: 0; padding-top: 28px; padding-bottom: 96px; }
@@ -62,28 +62,29 @@
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
           box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; }
   .card-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
-            padding: 14px 18px 0; }
+            padding: 16px 18px 0; }
   .card-h .t { font-size: 14px; font-weight: 600; letter-spacing: -.1px; }
   .card-h .hint-inline { font-weight: 400; font-size: 12.5px; color: var(--fg-2); }
-  .card-b { padding: 12px 18px 16px; }
-  .card-b > .hint { margin-top: 10px; }
+  .card-b { padding: 12px 18px 20px; }
+  /* 每个内容区的第一个元素贴住上边距，不要再多出一段空隙 */
+  .card-b > :first-child, .block > :first-child { margin-top: 0; }
   /* 一张卡片里放多个小节：小节标题上方加分隔线 */
-  .card-b + .card-h { border-top: 1px solid var(--line-2); margin-top: 2px; padding-top: 12px; }
+  .card-b + .card-h { border-top: 1px solid var(--line-2); margin-top: 0; padding-top: 16px; }
   /* 卡片内嵌的折叠小节：去掉外框，只留分隔线 */
   .card details { margin: 0; border: 0; border-top: 1px solid var(--line-2); box-shadow: none; border-radius: 0; }
-  .card .sub-h { font-size: 13.5px; font-weight: 600; margin: 6px 0 2px; }
+  .card .sub-h { font-size: 13.5px; font-weight: 600; margin: 0 0 4px; }
 
   /* ── 表单控件 ──────────────────────────────────────── */
-  .fld { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .fld { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; }
   .fld-l { font-size: 13px; color: var(--fg-2); white-space: nowrap; min-width: 84px; }
   .fld select { width: 420px; max-width: 100%; flex: 0 0 auto; }
-  .row { display: flex; gap: 8px; align-items: center; margin: 10px 0 2px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 12px 0 0; }
   .row > input[type=text], .row > input[type=password] { flex: 1; min-width: 0; }
   .row > select { width: 200px; flex: 0 0 auto; }
   .row .fld-l { flex: 0 0 auto; min-width: 84px; }
 
   input[type=text], input[type=password], select {
-    width: 100%; padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-sm);
     font-size: 13px; background: var(--surface-2); color: var(--fg); transition: border-color .12s, box-shadow .12s; }
   input::placeholder { color: var(--fg-3); }
   input:focus, select:focus { outline: none; border-color: var(--accent); background: var(--surface);
@@ -94,7 +95,7 @@
 
   /* 开关：原生 checkbox 视觉隐藏，外面画一个滑动开关 */
   .sw { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fg);
-        margin: 9px 0; cursor: pointer; user-select: none; }
+        margin: 12px 0 0; cursor: pointer; user-select: none; }
   .sw input[type=checkbox] { position: absolute; opacity: 0; width: 0; height: 0; }
   .sw .track { position: relative; flex: 0 0 auto; width: 34px; height: 20px; border-radius: 999px;
                background: var(--switch-off); transition: background .16s; }
@@ -105,7 +106,7 @@
   .sw input:checked + .track::after { transform: translateX(14px); }
   .sw input:focus-visible + .track { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
   .sw .txt { flex: 1; }
-  .sw .sub { display: block; font-size: 12.5px; color: var(--fg-2); margin-top: 1px; }
+  .sw .sub { display: block; font-size: 12.5px; color: var(--fg-2); margin-top: 2px; }
 
   /* ── 按钮 ──────────────────────────────────────────── */
   button { padding: 8px 14px; border: 0; border-radius: var(--radius-sm); font-size: 13px;
@@ -124,21 +125,24 @@
   button.mini.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
 
   /* ── 输出区 ────────────────────────────────────────── */
-  .out { margin-top: 12px; padding: 11px 13px; background: var(--surface-2); border: 1px solid var(--line-2);
+  .out { margin-top: 12px; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--line-2);
          border-radius: var(--radius-sm); font-size: 12.5px; white-space: pre-wrap; word-break: break-word;
          color: var(--fg-2); line-height: 1.75; }
   .out .rowline { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
   .out .rowline .grow { flex: 1; min-width: 0; word-break: break-all; }
-  .out .grp { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .out .grp { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
   .out .grp:first-of-type { border-top: 0; }
-  .hint { font-size: 12.5px; color: var(--fg-3); margin: 2px 0 0; line-height: 1.7; max-width: 68ch; }
-  .err { font-size: 12px; color: var(--danger); margin-top: 6px; min-height: 1em; }
+  .hint { font-size: 12.5px; color: var(--fg-3); margin: 8px 0 0; line-height: 1.7; max-width: 68ch; }
+  .hint.lead { margin: 0 0 8px; }
+  .hint.tight { margin: 0; }
+  .err { font-size: 12px; color: var(--danger); margin-top: 8px; min-height: 1em; }
+  .err:empty { margin-top: 0; min-height: 0; }
   .err.ok { color: var(--ok); }
   .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
           background: var(--surface-2); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-2); }
 
   /* ── 文件夹列表 ────────────────────────────────────── */
-  .fd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 7px 0 0;
+  .fd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 0;
             padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--line-2);
             border-radius: var(--radius-sm); }
   .fd-row > input[type=text] { flex: 1; min-width: 150px; }
@@ -148,16 +152,16 @@
   /* ── 标签池 ────────────────────────────────────────── */
   .cat-only { flex: 0 0 auto; margin: 0; align-items: center; gap: 8px; }
   .cat-only span { font-size: 12.5px; color: var(--fg-2); white-space: nowrap; }
-  .cat-count { font-size: 11.5px; color: var(--fg-3); margin: 12px 0 4px; }
-  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 340px;
-               overflow-y: auto; margin-top: 6px; padding: 2px; }
+  .cat-count { font-size: 11.5px; color: var(--fg-3); margin: 16px 0 0; }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 360px;
+               overflow-y: auto; margin-top: 8px; padding: 2px; }
   .cat-chips:empty { display: none; }
   .cat-chip { padding: 4px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px;
               background: var(--surface-2); color: var(--fg); cursor: pointer; flex: 0 0 auto; }
   .cat-chip:hover { border-color: var(--accent); color: var(--accent); }
   .cat-chip.mine { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
   .cat-chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  .cat-empty { padding: 22px; text-align: center; color: var(--fg-3); font-size: 12.5px; }
+  .cat-empty { padding: 24px; text-align: center; color: var(--fg-3); font-size: 12.5px; }
 
   /* ── 标签浮层 ──────────────────────────────────────── */
   .cat-pop { position: fixed; z-index: 60; width: 280px; padding: 12px;
@@ -181,15 +185,15 @@
   .cat-pop .p-del:hover { border-color: var(--danger); background: var(--danger-soft); }
 
   /* ── 规则区 ────────────────────────────────────────── */
-  .rule-bar { display: flex; gap: 8px; align-items: center; margin: 4px 0 2px; }
+  .rule-bar { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
   .rule-bar input[type=text] { flex: 1; min-width: 0; }
   .rule-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2);
                border: 1px solid var(--line); border-radius: var(--radius-sm); }
-  .rule-tabs button { padding: 5px 12px; font-size: 12.5px; border-radius: 5px;
+  .rule-tabs button { padding: 6px 12px; font-size: 12.5px; border-radius: 5px;
                       background: transparent; color: var(--fg-2); border: 0; }
   .rule-tabs button.on { background: var(--surface); color: var(--fg); font-weight: 500;
                          box-shadow: 0 1px 2px rgba(16,24,40,.08); }
-  .rule-list { max-height: 420px; overflow-y: auto; margin-top: 10px;
+  .rule-list { max-height: 360px; overflow-y: auto; margin-top: 12px;
                border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
   .rule-list:empty { display: none; }
   .rule-item { display: flex; gap: 10px; align-items: center; padding: 8px 12px;
@@ -203,9 +207,9 @@
                       background: var(--surface-2); color: var(--fg-3); border: 1px solid var(--line); }
   .rule-item .r-tag.mine { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .rule-item button { padding: 3px 8px; font-size: 11.5px; }
-  .rule-empty { padding: 22px; text-align: center; color: var(--fg-3); font-size: 12.5px; }
+  .rule-empty { padding: 24px; text-align: center; color: var(--fg-3); font-size: 12.5px; }
   .rule-form { display: none; gap: 8px; align-items: center; flex-wrap: wrap;
-               margin-top: 10px; padding: 12px; background: var(--surface-2);
+               margin-top: 12px; padding: 14px; background: var(--surface-2);
                border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .rule-form.on { display: flex; }
   .rule-form input[type=text] { flex: 1; min-width: 110px; }
@@ -224,19 +228,19 @@
   details[open] summary::before { transform: rotate(90deg); }
   summary:hover { background: var(--surface-2); }
   summary .s-sub { font-weight: 400; font-size: 12px; color: var(--fg-3); }
-  details .block { padding: 4px 18px 18px; }
-  details .block + .block { border-top: 1px solid var(--line-2); margin-top: 4px; padding-top: 16px; }
+  details .block { padding: 12px 18px 20px; }
+  details .block + .block { border-top: 1px solid var(--line-2); margin-top: 0; padding-top: 20px; }
 
   /* ── 吸底保存栏 ────────────────────────────────────── */
   .bar { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center;
-         gap: 14px; padding: 16px 0 18px; margin-top: 16px;
+         gap: 14px; padding: 14px 0 16px; margin-top: 20px;
          background: var(--bg); border-top: 1px solid var(--line);
          box-shadow: 0 -8px 20px color-mix(in srgb, var(--bg) 85%, transparent);
          pointer-events: none; }
   .bar > * { pointer-events: none; }
   .bar > button { pointer-events: auto; }
   .bar .tip { font-size: 12px; color: var(--fg-3); margin-right: auto; }
-  .kb { font-size: 12.5px; color: var(--fg-2); line-height: 2; padding: 4px 18px 16px; }
+  .kb { font-size: 12.5px; color: var(--fg-2); line-height: 2; padding: 12px 18px 20px; }
   .kb b { color: var(--fg); font-weight: 600; }
 </style>
 </head>
@@ -343,7 +347,7 @@
     </div>
     <div class="block">
       <div class="sub-h">测试一下</div>
-      <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
+      <div class="hint lead">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
       <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
       <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
       <div class="row"><button class="primary" id="test">测试</button></div>
@@ -366,7 +370,7 @@
   <details id="sec-ai">
     <summary>AI 自动识别<span class="s-sub">先问 AI 判断标签，失败才用规则</span></summary>
     <div class="block">
-      <div class="hint" style="margin:0 0 6px">每次收藏先问 AI 判断标签；AI 失败时才查你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
+      <div class="hint lead">每次收藏先问 AI 判断标签；AI 失败时才查你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
       <label class="sw"><input type="checkbox" id="useai"><span class="track"></span>
         <span class="txt">开启<span class="sub">只发送页面标题和网址，不发送网页内容</span></span></label>
       <div class="row"><span class="fld-l">服务地址</span><input type="text" id="aibase" placeholder="https://api.deepseek.com/v1"></div>
@@ -374,7 +378,7 @@
       <div class="row"><span class="fld-l">密钥</span><input type="password" id="apikey" placeholder="不填则完全离线使用"></div>
       <div class="row">
         <button class="ghost" id="aiTest">测试一下</button>
-        <span class="hint" style="margin:0">等 3 秒没回应就自动放弃，不影响收藏。</span>
+        <span class="hint tight">等 3 秒没回应就自动放弃，不影响收藏。</span>
       </div>
       <div class="out" id="aiOut" style="display:none"></div>
     </div>
@@ -384,7 +388,7 @@
     <div class="card-h"><span class="t">整理与查重</span>
       <span class="hint-inline">批量整理旧书签 · 查验并清理重复网址</span></div>
     <div class="card-b">
-      <div class="hint" style="margin:0 0 8px">按顺序三步：先预览要改什么 → 确认后批量整理 → 最后查验并清理重复网址。整理只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
+      <div class="hint lead">按顺序三步：先预览要改什么 → 确认后批量整理 → 最后查验并清理重复网址。整理只走本地规则（不用 AI），没命中的保持原状；已整理过的不会被二次改动，可重复跑。</div>
       <div class="row" style="flex-wrap:wrap">
         <button class="ghost" id="orgPreview">① 预览将改动什么</button>
         <button class="primary" id="orgStart" disabled>② 开始整理</button>
