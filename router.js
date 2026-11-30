@@ -551,11 +551,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const pfx = String(msg.name || '').trim();
         const isBuiltin = !!PREFIX_FOLDER[pfx];
         const isCustom = pfx in CUSTOM_PREFIX;
-        if (!isBuiltin && !isCustom) { sendResponse({ ok: false, msg: '找不到这个类别' }); return; }
+        if (!isBuiltin && !isCustom) { sendResponse({ ok: false, msg: '找不到这个标签' }); return; }
 
         // 兜底类别不能删：收藏时认不出的网页、重复链接都靠它们落位
         if (pfx === CONST.UNKNOWN_PREFIX || pfx === CONST.DUP_PREFIX) {
-          sendResponse({ ok: false, msg: '「' + pfx + '」是兜底类别（认不出的网页、重复链接要用），不能删除' });
+          sendResponse({ ok: false, msg: '「' + pfx + '」是兜底标签（认不出的网页、重复链接要用），不能删除' });
           return;
         }
 
@@ -711,7 +711,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'ruleDomainSet': {
         const k = String(msg.key || '').trim().toLowerCase();
         if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(k)) { sendResponse({ ok: false, msg: '网址格式不对，示例：example.com 或 sub.example.com' }); return; }
-        if (!PREFIX_FOLDER[msg.prefix] && !CUSTOM_PREFIX[msg.prefix]) { sendResponse({ ok: false, msg: '类别「' + msg.prefix + '」还没分到文件夹，请先到「文件夹」里设置' }); return; }
+        if (!PREFIX_FOLDER[msg.prefix] && !CUSTOM_PREFIX[msg.prefix]) { sendResponse({ ok: false, msg: '标签「' + msg.prefix + '」不存在，请先在「标签池」里新建' }); return; }
         const name = String(msg.name || '').trim();
         if (!name) { sendResponse({ ok: false, msg: '名称不能为空' }); return; }
         const patch = await getPatch();
@@ -741,7 +741,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const re = String(msg.re || '').trim();
         if (!re) { sendResponse({ ok: false, msg: '匹配词不能为空' }); return; }
         try { new RegExp(re, msg.flags || 'i'); } catch (e) { sendResponse({ ok: false, msg: '匹配规则写法有误：' + e.message }); return; }
-        if (!PREFIX_FOLDER[msg.prefix] && !CUSTOM_PREFIX[msg.prefix]) { sendResponse({ ok: false, msg: '类别「' + msg.prefix + '」还没分到文件夹' }); return; }
+        if (!PREFIX_FOLDER[msg.prefix] && !CUSTOM_PREFIX[msg.prefix]) { sendResponse({ ok: false, msg: '标签「' + msg.prefix + '」不存在，请先在「标签池」里新建' }); return; }
         const patch = await getPatch();
         const oldKey = String(msg.oldKey || '');
         const item = { re, flags: msg.flags || 'i', prefix: msg.prefix, kw: String(msg.kw || '').trim().slice(0, CONST.KW_MAX) };

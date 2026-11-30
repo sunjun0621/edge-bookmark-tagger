@@ -18,7 +18,7 @@ async function currentTab() {
   return tab || {};
 }
 
-// 类别与关键词的最近使用记录一起读写：原来两次 get + 两次 set，
+// 标签与关键词的最近使用记录一起读写：原来两次 get + 两次 set，
 // 面板每次保存都多花两趟 storage 往返
 async function loadRecentBoth() {
   try {

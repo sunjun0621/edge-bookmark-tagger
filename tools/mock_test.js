@@ -523,13 +523,13 @@ function send(store, msg) {
   const back = cl.items.find(x => x.name === bname);
   ok(!!back, '加回来后重新出现在标签池');
 
-  // 兜底类别不能删（认不出的网页 / 重复链接要用）
+  // 兜底标签不能删（认不出的网页 / 重复链接要用）
   cd = await send(store, { type: 'catDel', name: ctx.CONST.UNKNOWN_PREFIX });
-  ok(!cd.ok && /兜底类别/.test(cd.msg), '兜底类别拒绝删除：' + cd.msg);
+  ok(!cd.ok && /兜底标签/.test(cd.msg), '兜底标签拒绝删除：' + cd.msg);
 
   // 删不存在的
   cd = await send(store, { type: 'catDel', name: '根本没这个' });
-  ok(!cd.ok && /找不到/.test(cd.msg), '删不存在的类别给出提示');
+  ok(!cd.ok && /找不到/.test(cd.msg), '删不存在的标签给出提示');
 
   console.log('\n[20] 面板「AI 填入推荐」');
   storage.data.useai = true;
@@ -1133,5 +1133,15 @@ function send(store, msg) {
   const cats14 = (await send(st14, { type: 'catList' })).items.map(x => x.name);
   ok(back14.ok && back14.restored, '加回默认标签成功');
   ok(cats14.includes('工具'), '加回后确实回到标签池（原文件夹改名也不丢）');
+
+  // ── [35] 设置页导航排版：入口顺序必须与正文顺序一致 ─────────
+  console.log('\n[35] 设置页导航');
+  const navIds = [...html.matchAll(/<a href="#([^"]+)" data-nav>/g)].map(m => m[1]);
+  const secIds = [...html.matchAll(/<(?:section|details)[^>]*id="(sec-[^"]+)"/g)].map(m => m[1]);
+  ok(navIds.length === secIds.length, '导航入口数与正文区块数一致：' + navIds.length + ' / ' + secIds.length);
+  ok(navIds.join() === secIds.join(), '导航顺序与正文顺序一致（点击不会跳错区块）');
+  ok(navIds.every(id => secIds.includes(id)), '每个导航入口都有对应区块');
+  ok(!/scroll-margin-top/.test(html), '锚点偏移只由 scroll-padding 承担（不再与页头高度叠加）');
+  ok(/scroll-padding-top/.test(html), '仍保留 scroll-padding-top，区块不会被吸顶页头盖住');
 
 console.log('\n通过 ' + pass + ' / 失败 ' + fail);})().catch(e => { console.error('测试异常', e); process.exit(1); });

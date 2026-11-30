@@ -25,6 +25,7 @@ function flashSaved() {
 const CFG_KEYS = ['enabled', 'dedupe', 'useai', 'aibase', 'aimodel', 'apikey', 'unknown'];
 
 async function load() {
+  $('ver').textContent = chrome.runtime.getManifest().version;   // 版本号跟 manifest 走，不再写死
   const c = await chrome.storage.local.get(CFG_KEYS);
   $('enabled').checked = c.enabled !== false;
   $('dedupe').checked = c.dedupe !== false;
@@ -341,8 +342,8 @@ function renderCats() {
   if (!q) box.scrollTop = scrollTop;
 }
 
-// ── 类别操作浮层 ────────────────────────────
-let catPopFor = null;   // 当前浮层对应的类别
+// ── 标签操作浮层 ────────────────────────────
+let catPopFor = null;   // 当前浮层对应的标签
 let catPopAnchor = null;
 
 function closeCatPop() {
@@ -484,7 +485,7 @@ function toggleCatPop(x, anchor) {
     d.type = 'button';
     d.addEventListener('click', async () => {
       const tip = x.builtin && x.rules
-        ? '\n\n它现在有 ' + x.rules + ' 条规则在用，删掉后这些规则也会一起停用（可在「自动归类规则」里看到）。'
+        ? '\n\n它现在有 ' + x.rules + ' 条规则在用，删掉后这些规则也会一起停用（可在「归类规则」里看到）。'
         : '';
       if (!confirm('删除标签「' + x.name + '」？' + tip + '\n\n已有书签不受影响。')) return;
       const r = await chrome.runtime.sendMessage({ type: 'catDel', name: x.name });
@@ -527,7 +528,7 @@ function placeCatPopSoon() {
 document.addEventListener('scroll', () => { if (catPopFor) placeCatPopSoon(); }, { passive: true, capture: true });
 window.addEventListener('resize', () => { if (catPopFor) placeCatPopSoon(); });
 
-// 搜索框防抖：类别与规则都有几百条，每敲一个键就全量重建 DOM 会卡
+// 搜索框防抖：标签与规则都有几百条，每敲一个键就全量重建 DOM 会卡
 function debounce(fn, wait) {
   let t;
   return function () { clearTimeout(t); t = setTimeout(fn, wait); };
@@ -588,7 +589,7 @@ function renderFolders() {
       if (!r || !r.ok) { err.textContent = (r && r.msg) || '删除失败'; return; }
       await loadFolders();
       $('fdErr').className = 'err ok';
-      $('fdErr').textContent = '已移除「' + g.name + '」' + (r.moved ? '，其中 ' + r.moved + ' 个类别已移到「' + r.fallback + '」' : '');
+      $('fdErr').textContent = '已移除「' + g.name + '」' + (r.moved ? '，其中 ' + r.moved + ' 个标签已移到「' + r.fallback + '」' : '');
     });
 
     row.appendChild(inp);
@@ -805,7 +806,7 @@ $('rfKw').addEventListener('keydown', e => { if (e.key === 'Enter') saveRule(); 
 $('ruleReset').addEventListener('click', async () => {
   if (!confirm('恢复出厂设置？\n\n你自己新增/修改/删除的规则与标签改名都会被清掉，回到出厂状态（4 个标签 + 4 条示例规则，默认标签会恢复）。已有书签和自建标签不受影响。')) return;
   const r = await chrome.runtime.sendMessage({ type: 'rulesRestore' });
-  showOut('impOut', (r && r.msg) || '已恢复初始规则');
+  showOut('impOut', (r && r.msg) || '已恢复出厂设置');
   await loadRules();
 });
 
@@ -861,7 +862,7 @@ $('aiTest').addEventListener('click', async () => {
   btn.textContent = '测试连接';
   if (r && r.ok) {
     out.textContent = '用起来没问题 ✅\n它会把页面归成：' + r.result.title +
-      '\n（类别 ' + r.result.prefix + ' / 名称 ' + r.result.name + ' / 用途 ' + r.result.kw + '）';
+      '\n（标签 ' + r.result.prefix + ' / 名称 ' + r.result.name + ' / 用途 ' + r.result.kw + '）';
   } else {
     out.textContent = '没连上 ❌\n' + ((r && r.err) || '未知原因') +
       '\n\n按顺序检查：1) 服务地址结尾有没有 /v1　2) 密钥对不对　3) 这家服务是否允许浏览器扩展访问。' +

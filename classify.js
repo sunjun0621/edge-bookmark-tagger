@@ -88,7 +88,7 @@ async function aiCall(title, url, c, awaitPerm, force) {
   let o;
   try { o = JSON.parse(m[0]); } catch (e) { return { r: null, err: '返回的 JSON 解析失败' }; }
   if (!o.prefix) return { r: null, err: '模型没给出 prefix' };
-  if (!PREFIX_FOLDER[o.prefix] && !CUSTOM_PREFIX[o.prefix]) return { r: null, err: 'AI 给的类别「' + o.prefix + '」不存在' };
+  if (!PREFIX_FOLDER[o.prefix] && !CUSTOM_PREFIX[o.prefix]) return { r: null, err: 'AI 给的标签「' + o.prefix + '」不存在' };
 
   const name = String(o.name || '').replace(/[【】丨｜]/g, '').slice(0, CONST.NAME_MAX) || cleanName(title);
   const kw = String(o.kw || '').replace(/[【】丨｜\s]/g, '').slice(0, CONST.KW_MAX) || CONST.KW_DEFAULT;

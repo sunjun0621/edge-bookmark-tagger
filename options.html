@@ -23,7 +23,7 @@
     }
   }
   * { box-sizing: border-box; }
-  html { scroll-padding-top: 92px; }
+  html { scroll-padding-top: 96px; }
   body { margin: 0; background: var(--bg); color: var(--fg);
          font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Microsoft YaHei", sans-serif;
          -webkit-font-smoothing: antialiased; }
@@ -43,8 +43,7 @@
            color: var(--fg-2); text-decoration: none; font-size: 13px; }
   .nav a:hover { background: var(--surface-2); color: var(--fg); }
   .nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
-  .nav .nav-h { font-size: 11px; color: var(--fg-3); text-transform: uppercase; letter-spacing: .08em;
-                margin: 16px 0 6px 10px; }
+  .nav .nav-h { font-size: 11px; color: var(--fg-3); margin: 16px 0 6px; }
   .nav .nav-ver { padding: 4px 0; font-size: 12px; color: var(--fg-3); }
 
   .main { min-width: 0; padding-top: 28px; padding-bottom: 96px; }
@@ -61,7 +60,7 @@
 
   /* ── 卡片区块 ──────────────────────────────────────── */
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-          box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; scroll-margin-top: 84px; }
+          box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; }
   .card-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
             padding: 14px 18px 0; }
   .card-h .t { font-size: 14px; font-weight: 600; letter-spacing: -.1px; }
@@ -140,8 +139,6 @@
   .fd-row > input[type=text] { flex: 1; min-width: 150px; }
   .fd-meta { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; }
   .fd-row .err { flex-basis: 100%; margin-top: 0; }
-  .cp-row { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
-  .cp-row > span { flex: 1; font-size: 13px; }
 
   /* ── 标签池 ────────────────────────────────────────── */
   .cat-only { flex: 0 0 auto; margin: 0; align-items: center; gap: 8px; }
@@ -210,9 +207,9 @@
   .rule-form select { width: 140px; flex: 0 0 auto; }
   .rule-count { font-size: 11.5px; color: var(--fg-3); margin-left: auto; }
 
-  /* ── 折叠块（更多设置）─────────────────────────────── */
+  /* ── 折叠块 ────────────────────────────────────────── */
   details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-            box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; scroll-margin-top: 84px; }
+            box-shadow: var(--shadow); margin: 0 0 16px; overflow: hidden; }
   details[open] { padding-bottom: 4px; }
   summary { padding: 15px 18px; min-height: 46px; font-size: 14px; font-weight: 600; cursor: pointer;
             list-style: none; display: flex; align-items: center; gap: 10px; }
@@ -224,9 +221,6 @@
   summary .s-sub { font-weight: 400; font-size: 12px; color: var(--fg-3); }
   details .block { padding: 4px 18px 18px; }
   details .block + .block { border-top: 1px solid var(--line-2); margin-top: 4px; padding-top: 16px; }
-  .block-h { font-size: 13px; font-weight: 600; color: var(--fg); margin-bottom: 8px;
-             display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .block-h .hint-inline { font-weight: 400; font-size: 12px; color: var(--fg-2); }
 
   /* ── 吸底保存栏 ────────────────────────────────────── */
   .bar { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center;
@@ -252,11 +246,12 @@
     <a href="#sec-rules" data-nav>规则</a>
     <a href="#sec-ai" data-nav>AI</a>
     <a href="#sec-backup" data-nav>备份</a>
-    <a href="#sec-try" data-nav>试算</a>
     <a href="#sec-tools" data-nav>整理查重</a>
+    <a href="#sec-try" data-nav>测试</a>
+    <a href="#sec-check" data-nav>检查</a>
     <a href="#sec-help" data-nav>说明</a>
     <div class="nav-h">关于</div>
-    <div class="nav-ver">版本 v1.4.4</div>
+    <div class="nav-ver">版本 v<span id="ver"></span></div>
   </aside>
 
   <main class="main">
@@ -337,7 +332,7 @@
       <div class="rule-form" id="ruleForm">
         <input type="text" id="rfKey" placeholder="网址，如 example.com" autocomplete="off">
         <input type="text" id="rfName" placeholder="名称" autocomplete="off">
-        <input type="text" id="rfKw" placeholder="关键词" autocomplete="off">
+        <input type="text" id="rfKw" placeholder="用途" autocomplete="off">
         <select id="rfPrefix"></select>
         <button class="primary" id="rfSave">保存</button>
         <button class="ghost" id="rfCancel">取消</button>
@@ -350,9 +345,9 @@
   </details>
 
   <details id="sec-ai">
-    <summary>AI 自动识别<span class="s-sub">先问 AI 判断类别，失败才用规则</span></summary>
+    <summary>AI 自动识别<span class="s-sub">先问 AI 判断标签，失败才用规则</span></summary>
     <div class="block">
-      <div class="hint" style="margin:0 0 6px">每次收藏先问 AI 判断类别；AI 失败时才查你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
+      <div class="hint" style="margin:0 0 6px">每次收藏先问 AI 判断标签；AI 失败时才查你自己加的备用规则。不填 Key 就完全离线，直接走规则与兜底。</div>
       <label class="sw"><input type="checkbox" id="useai"><span class="track"></span>
         <span class="txt">开启<span class="sub">只发送页面标题和网址，不发送网页内容</span></span></label>
       <div class="row"><span class="fld-l">服务地址</span><input type="text" id="aibase" placeholder="https://api.deepseek.com/v1"></div>
@@ -396,34 +391,34 @@
     </div>
   </section>
 
-  <details id="sec-help">
-    <summary>使用说明<span class="s-sub">书签长什么样 · 为什么会这样</span></summary>
-    <div class="kb">
-      <b>书签长什么样</b>：<span class="mono">【类别】名称｜用途</span>，中间只用一个「｜」。<br>
-      <b>用途会去重</b>：如果用途和名称尾部重复就剪掉（福利学术导航+导航 → 福利学术｜导航）；剪完不足 3 字或夹在中间就省掉（腾讯会议+会议 → 腾讯会议）。<br>
-      <b>自动收藏</b>：先问 AI 取名与分类（需在「AI 自动识别」里配好），AI 失败才查你自己加的备用规则，最后落「待整理」。等 AI 时面板可能慢一两秒，属正常。<br>
-      <b>想验证某个网址</b>：用「更多设置 → 试算一下」，它会走真实判定流程。<br>
-      <b>哪些页面有效</b>：只有普通网页（http / https）。edge://、chrome:// 这类浏览器内部页面不行。
-    </div>
-  </details>
-
   <details id="sec-try">
-    <summary>试算一下<span class="s-sub">填个网址，走真实判定流程</span></summary>
+    <summary>测试一下<span class="s-sub">填个网址，走真实判定流程</span></summary>
     <div class="block">
       <div class="hint" style="margin:0 0 6px">填一个标题和网址，看看会被归到哪个标签。走的是真实判定流程（AI 优先）。</div>
       <div class="row"><span class="fld-l">标题</span><input type="text" id="tTitle" value="某短剧网 - 免费在线观看最新短剧"></div>
       <div class="row"><span class="fld-l">网址</span><input type="text" id="tUrl" value="https://example-duanju.com/play/123"></div>
-      <div class="row"><button class="primary" id="test">试算</button></div>
+      <div class="row"><button class="primary" id="test">测试</button></div>
       <div class="out" id="testOut" style="display:none"></div>
     </div>
   </details>
 
   <details id="sec-check">
-    <summary>检查问题<span class="s-sub">文件夹是否齐全 · 规则体检</span></summary>
+    <summary>检查<span class="s-sub">文件夹是否齐全</span></summary>
     <div class="block">
       <div class="row"><button class="ghost" id="reload">查看文件夹是否齐全</button></div>
       <div class="out" id="folderOut" style="display:none"></div>
       <div class="hint">规则库在 <span class="mono">rules.js</span>。改过文件后到 edge://extensions 点「重新加载」。</div>
+    </div>
+  </details>
+
+  <details id="sec-help">
+    <summary>使用说明<span class="s-sub">书签长什么样 · 为什么会这样</span></summary>
+    <div class="kb">
+      <b>书签长什么样</b>：<span class="mono">【标签】名称｜用途</span>，中间只用一个「｜」。<br>
+      <b>用途会去重</b>：如果用途和名称尾部重复就剪掉（福利学术导航+导航 → 福利学术｜导航）；剪完不足 3 字或夹在中间就省掉（腾讯会议+会议 → 腾讯会议）。<br>
+      <b>自动收藏</b>：先问 AI 取名并定标签（需在「AI 自动识别」里配好），AI 失败才查你自己加的备用规则，最后落「待整理」。等 AI 时面板可能慢一两秒，属正常。<br>
+      <b>想验证某个网址</b>：用「测试一下」，它会走真实判定流程。<br>
+      <b>哪些页面有效</b>：只有普通网页（http / https）。edge://、chrome:// 这类浏览器内部页面不行。
     </div>
   </details>
 
