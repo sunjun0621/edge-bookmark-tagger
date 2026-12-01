@@ -257,9 +257,9 @@ function send(store, msg) {
   eq(ctx.CONST.UNKNOWN_PREFIX, '待整理', 'UNKNOWN_PREFIX');
   eq(ctx.CONST.DUP_PREFIX, '待删', 'DUP_PREFIX');
   eq(ctx.CONST.FALLBACK_FOLDER, '其他｜归档', 'FALLBACK_FOLDER');
-  eq(ctx.CONST.AI_TIMEOUT, 3000, 'AI_TIMEOUT 默认 3000ms');
+  eq(ctx.CONST.AI_TIMEOUT, 8000, 'AI_TIMEOUT 默认 8000ms');
 
-  console.log('\n[12] AI 兜底超时（把 3 秒缩到 60ms 验证）');
+  console.log('\n[12] AI 兜底超时（把 8 秒缩到 60ms 验证）');
   ctx.CONST.AI_TIMEOUT = 60;
   storage.data.useai = true;
   storage.data.apikey = 'sk-test';
@@ -274,7 +274,7 @@ function send(store, msg) {
   ok(dt < 900, '超时后快速回落（' + dt + 'ms）');
   eq(rr.prefix, '待整理', '静默回落为【待整理】，不抛给用户');
   storage.data.useai = false;
-  ctx.CONST.AI_TIMEOUT = 3000;
+  ctx.CONST.AI_TIMEOUT = 8000;
 
   console.log('\n[13] bookmarks.create 失败回报');
   store.failCreate = true;

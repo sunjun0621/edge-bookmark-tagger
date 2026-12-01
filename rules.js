@@ -24,7 +24,7 @@ var CONST = {
   FALLBACK_FOLDER: '其他｜归档',
   NAME_MAX: 14,
   KW_MAX: 8,
-  AI_TIMEOUT: 3000
+  AI_TIMEOUT: 8000
 };
 
 // 多内容平台：同一域名下什么内容都有，给它们加「整站域名规则」会把所有页面
